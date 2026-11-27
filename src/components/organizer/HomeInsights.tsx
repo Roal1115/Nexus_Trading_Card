@@ -12,11 +12,16 @@ import {
 } from "@/lib/player-status";
 import { attendanceArea } from "@/components/organizer/attendance-area";
 import { LoadError, Loading, Panel } from "@/components/panel/dashboard";
-import { errMsg, footerLink, type Section } from "@/components/panel/dashboard-format";
+import {
+  errMsg,
+  fmtTournamentDate,
+  footerLink,
+  type Section,
+} from "@/components/panel/dashboard-format";
 
 type Insights = {
   summary: Record<PlayerStatus, number>;
-  trend: Array<{ week_start: string; players: number }>;
+  trend: Array<{ date: string; players: number; avg4: number }>;
 };
 
 const playersText = (n: number) => (n === 1 ? "1 jugador" : `${n} jugadores`);
@@ -24,11 +29,8 @@ const playersText = (n: number) => (n === 1 ? "1 jugador" : `${n} jugadores`);
 // Resumen en texto de la gráfica: es lo que lee un lector de pantalla y lo que se ve sin ejes.
 function trendSummary(trend: Insights["trend"]) {
   const last = trend.at(-1);
-  if (!last) return "Sin asistencia en las últimas semanas";
-  const prev = trend.at(-2);
-  return prev
-    ? `${playersText(last.players)} esta semana · ${prev.players} la anterior`
-    : `${playersText(last.players)} esta semana`;
+  if (!last) return "Aún no hay torneos con resultados";
+  return `Último torneo (${fmtTournamentDate(last.date)}): ${playersText(last.players)} · promedio de los últimos 4: ${last.avg4}`;
 }
 
 // Estado de jugadores + asistencia: reutiliza getStoreAnalytics (rango por defecto).
@@ -51,7 +53,7 @@ export function HomeInsights({
           state: "ok",
           data: {
             summary: res.category_summary as Record<PlayerStatus, number>,
-            trend: (res.attendance_trend as Insights["trend"]).slice(-8),
+            trend: res.events.slice(-8),
           },
         }),
       (e) => setS({ state: "error", message: errMsg(e) }),
@@ -102,7 +104,7 @@ export function HomeInsights({
           </ul>
         ))}
       </Panel>
-      <Panel id="attendance" title="Asistencia por semana" busy={busy} footer={footer}>
+      <Panel id="attendance" title="Asistencia por torneo" busy={busy} footer={footer}>
         {body("Aún no hay asistencia registrada.", (d) => (
           <Link
             to="/organizer/analytics"

@@ -10,8 +10,8 @@ import {
   PLAYER_STATUSES,
 } from "@/lib/player-status";
 import {
-  AreaChart,
-  Area,
+  ComposedChart,
+  Line,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -23,7 +23,6 @@ import {
   ReferenceLine,
 } from "recharts";
 import { Link } from "@tanstack/react-router";
-import { attendanceArea } from "@/components/organizer/attendance-area";
 import { AXIS, CHART, TOOLTIP } from "@/components/organizer/chart-theme";
 import { useNexusRole } from "@/hooks/use-nexus-role";
 import { getStoreAnalytics, getStorePageViewAnalytics } from "@/lib/nexus-organizer.functions";
@@ -65,6 +64,57 @@ function Stat({ label, value, lead }: { label: string; value: number; lead?: boo
         {value}
       </dd>
     </div>
+  );
+}
+
+function AttendanceByEvent({ events }: { events: AnalyticsResult["events"] }) {
+  const last = events.at(-1);
+  const manyGames = new Set(events.map((e) => e.game_name)).size > 1;
+  return (
+    <section className={SECTION}>
+      <h2 className="text-xl font-semibold">Asistencia por torneo</h2>
+      <p className="mt-1 text-sm text-foreground-secondary">
+        {last
+          ? `Último torneo (${fmtDay(last.date)}): ${last.players} ${last.players === 1 ? "jugador" : "jugadores"} · promedio de los últimos 4: ${last.avg4}`
+          : "No hay torneos con resultados en este periodo."}
+      </p>
+      {events.length > 0 && (
+        <div className="mt-4">
+          <ResponsiveContainer width="100%" height={260}>
+            <ComposedChart data={events}>
+              <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} vertical={false} />
+              <XAxis dataKey="date" tickFormatter={fmtDay} {...AXIS} />
+              <YAxis allowDecimals={false} {...AXIS} />
+              <Tooltip
+                {...TOOLTIP}
+                cursor={{ fill: "rgba(255,255,255,0.04)" }}
+                labelFormatter={(label, payload) => {
+                  const game = payload?.[0]?.payload?.game_name;
+                  return `${fmtDay(String(label))}${manyGames && game ? ` · ${game}` : ""}`;
+                }}
+              />
+              <Legend wrapperStyle={{ fontSize: 12 }} />
+              <Bar
+                dataKey="players"
+                name="Jugadores"
+                fill={CHART.primary}
+                radius={[4, 4, 0, 0]}
+                maxBarSize={48}
+              />
+              <Line
+                type="monotone"
+                dataKey="avg4"
+                name="Promedio de 4 torneos"
+                stroke={CHART.muted}
+                strokeWidth={2}
+                strokeDasharray="4 4"
+                dot={false}
+              />
+            </ComposedChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -356,14 +406,13 @@ function OrganizerAnalytics() {
             {fmtDay(data.range.start)} – {fmtDay(data.range.end)}
           </p>
         </div>
-        <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-border pt-4 @2xl:grid-cols-4">
+        <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-border pt-4 @2xl:grid-cols-3">
           <Stat label="Jugadores únicos en el periodo" value={data.total_players} />
           <Stat
             label="Asistencias totales (todas las inscripciones)"
             value={data.total_attendance}
           />
           <Stat label="Jugadores por torneo (promedio)" value={data.avg_players_per_tournament} />
-          <Stat label="Puntos por jugador (promedio)" value={data.avg_points_per_player} />
         </dl>
         {data.pending_review > 0 && (
           <p className="mt-4 text-sm text-foreground-secondary">
@@ -375,52 +424,8 @@ function OrganizerAnalytics() {
         )}
       </section>
 
-      {/* Tendencia de asistencia */}
-      <div className={SECTION}>
-        <h2 className="text-xl font-semibold mb-1">Tendencia de Asistencia</h2>
-        <p className="text-xs text-muted-foreground mb-3">
-          Total de jugadores únicos por semana — si hubo más de un torneo esa semana, suma los de
-          ambos sin duplicar jugadores repetidos.
-        </p>
-        <ResponsiveContainer width="100%" height={280}>
-          <AreaChart data={data.attendance_trend}>
-            <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} />
-            <XAxis dataKey="week_start" {...AXIS} />
-            <YAxis allowDecimals={false} {...AXIS} />
-            <Tooltip
-              {...TOOLTIP}
-              cursor={{ stroke: CHART.primary, strokeWidth: 1, strokeOpacity: 0.35 }}
-              animationDuration={150}
-              animationEasing="ease-out"
-              labelFormatter={(label, payload) => {
-                const count = payload?.[0]?.payload?.tournament_count ?? 0;
-                const suffix =
-                  count > 1 ? ` · ${count} torneos esa semana` : count === 1 ? " · 1 torneo" : "";
-                return `${label}${suffix}`;
-              }}
-            />
-            <Legend wrapperStyle={{ fontSize: 12 }} />
-            {attendanceArea({
-              name: "Jugadores únicos",
-              isAnimationActive: true,
-              animationDuration: 1000,
-              activeDot: { r: 6, style: { transition: "cx 150ms ease-out, cy 150ms ease-out" } },
-            })}
-            <Area
-              type="monotone"
-              dataKey="total_entries"
-              name="Asistencias totales"
-              stroke={CHART.muted}
-              strokeWidth={2}
-              strokeDasharray="4 4"
-              fill="none"
-              isAnimationActive
-              animationDuration={1000}
-              activeDot={{ r: 6, style: { transition: "cx 150ms ease-out, cy 150ms ease-out" } }}
-            />
-          </AreaChart>
-        </ResponsiveContainer>
-      </div>
+      {/* Asistencia por torneo: una barra por evento, sin semanas vacías que parezcan caídas */}
+      <AttendanceByEvent events={data.events} />
 
       {/* Jugadores nuevos vs. los que regresan por semana */}
       <div className={SECTION}>

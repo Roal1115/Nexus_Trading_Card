@@ -352,7 +352,6 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
       const players = new Set<string>();
       let newPlayers = 0;
       let returningPlayers = 0;
-      let totalEntries = 0;
       for (const [pid, dates] of playerDatesAll.entries()) {
         const has = dates.some((d) => {
           const dt = new Date(d + "T12:00:00");
@@ -366,33 +365,17 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
           else returningPlayers++;
         }
       }
-      const tournamentIdsThisWeek = new Set<string>();
-      for (const r of resultsInGame) {
-        const t = tournamentMap.get(r.tournament_id);
-        if (!t) continue;
-        const dt = new Date(t.tournament_date + "T12:00:00");
-        if (dt >= w.start && dt <= w.end) {
-          totalEntries++;
-          tournamentIdsThisWeek.add(r.tournament_id);
-        }
-      }
       return {
         week_start: toLocalDateStr(w.start),
         players: players.size,
         new_players: newPlayers,
         returning_players: returningPlayers,
         churned_players: -churnedCountByWeekIndex[wIdx],
-        total_entries: totalEntries,
-        // "players" es el total ÚNICO de la semana, no de un torneo — si una
-        // tienda corre 2+ torneos la misma semana, este número deduplica
-        // entre ellos. tournament_count deja eso visible en el tooltip.
-        tournament_count: tournamentIdsThisWeek.size,
       };
     });
 
     let totalAttendance = 0;
-    let totalPoints = 0;
-    const tournamentIdsInRange = new Set<string>();
+    const playersByTournament = new Map<string, number>();
     const pointsByPlayerInRange = new Map<string, number>();
     for (const r of resultsInGame) {
       const t = tournamentMap.get(r.tournament_id);
@@ -400,8 +383,10 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
       const dt = new Date(t.tournament_date + "T12:00:00");
       if (dt >= rangeStart && dt <= rangeEnd) {
         totalAttendance++;
-        totalPoints += r.points_earned ?? 0;
-        tournamentIdsInRange.add(r.tournament_id);
+        playersByTournament.set(
+          r.tournament_id,
+          (playersByTournament.get(r.tournament_id) ?? 0) + 1,
+        );
         pointsByPlayerInRange.set(
           r.player_id,
           (pointsByPlayerInRange.get(r.player_id) ?? 0) + (r.points_earned ?? 0),
@@ -411,9 +396,27 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
     // Promedio de jugadores por torneo: asistencia total entre torneos con al
     // menos un resultado en el rango — un torneo sin resultados aún no cuenta.
     const avgPlayersPerTournament =
-      tournamentIdsInRange.size > 0 ? totalAttendance / tournamentIdsInRange.size : 0;
-    // Puntos por jugador en tienda: puntos totales entre jugadores únicos del rango.
-    const avgPointsPerPlayer = playersInRange.size > 0 ? totalPoints / playersInRange.size : 0;
+      playersByTournament.size > 0 ? totalAttendance / playersByTournament.size : 0;
+
+    // Asistencia por torneo (una barra por evento) y promedio móvil de los últimos 4 torneos
+    // incluido ese: las semanas sin torneo no aparecen como caídas.
+    const events = Array.from(playersByTournament, ([id, players]) => {
+      const t = tournamentMap.get(id)!;
+      return {
+        tournament_id: id,
+        date: t.tournament_date,
+        game_name: gameNameMap.get(t.game_id) ?? "—",
+        players,
+        avg4: 0,
+      };
+    }).sort(
+      (a, b) => a.date.localeCompare(b.date) || a.tournament_id.localeCompare(b.tournament_id),
+    );
+    events.forEach((e, i) => {
+      const window = events.slice(Math.max(0, i - 3), i + 1);
+      e.avg4 =
+        Math.round((window.reduce((sum, w) => sum + w.players, 0) / window.length) * 10) / 10;
+    });
 
     // ---------- 4. Estado de cada jugador (a fecha de hoy, no depende del rango) ----------
     const classification = Array.from(playerDatesAll.entries())
@@ -458,7 +461,7 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
       total_players: playersInRange.size,
       total_attendance: totalAttendance,
       avg_players_per_tournament: Math.round(avgPlayersPerTournament * 10) / 10,
-      avg_points_per_player: Math.round(avgPointsPerPlayer * 10) / 10,
+      events,
       game_breakdown: gameBreakdown,
       attendance_trend: attendanceTrend,
       category_summary: categorySummary,
