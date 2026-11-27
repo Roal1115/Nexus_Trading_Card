@@ -25,12 +25,24 @@ import {
   type Prize,
   type PrizeKind,
 } from "@/lib/ficha";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { BTN_OUTLINE, ChipGroup, INPUT, LABEL } from "@/components/stores/store-ui";
 
 type Occurrence = {
   store_id: string;
   game_id: string;
   league_id?: string | null;
   date: string;
+  start_time?: string;
   has_ended?: boolean;
   is_ongoing?: boolean;
   report_status: string;
@@ -67,6 +79,7 @@ export function CancelOccurrenceSection({
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const closed = entry.has_ended || entry.is_ongoing;
 
   async function run(action: () => Promise<unknown>, message: string) {
@@ -109,52 +122,102 @@ export function CancelOccurrenceSection({
 
   if (!open) {
     return (
-      <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-black/30 p-3">
-        <div className="text-xs text-gray-400">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+        <p className="text-sm text-foreground-secondary">
           Cancela solo esta fecha y avisa a los jugadores.
-        </div>
-        <button className={`${smallButton} shrink-0 text-red-300`} onClick={() => setOpen(true)}>
-          <Ban size={12} /> Cancelar torneo
+        </p>
+        <button
+          type="button"
+          className={`${BTN_OUTLINE} shrink-0 text-destructive hover:text-destructive`}
+          onClick={() => setOpen(true)}
+        >
+          <Ban size={14} aria-hidden /> Cancelar torneo
         </button>
       </div>
     );
   }
 
+  const motive = reason.trim();
+  const when = new Date(entry.date + "T12:00:00").toLocaleDateString("es-MX", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+
   return (
-    <div className="space-y-3 rounded-lg border border-red-500/30 bg-black/30 p-3">
-      <div className={labelClass}>Motivo (se publica y se envía a los jugadores)</div>
-      <div className="flex flex-wrap gap-2">
-        {CANCEL_REASONS.map((r) => (
-          <button key={r} type="button" className={smallButton} onClick={() => setReason(r)}>
-            {r}
-          </button>
-        ))}
+    <div className="space-y-3 border-b border-border pb-4">
+      <div className="space-y-2">
+        <span className={LABEL}>Motivo rápido</span>
+        <ChipGroup
+          label="Motivo rápido"
+          options={CANCEL_REASONS.map((r) => ({ key: r, label: r }))}
+          value={(CANCEL_REASONS as readonly string[]).includes(motive) ? motive : null}
+          onChange={(r) => setReason(r ?? "")}
+        />
       </div>
-      <input
-        value={reason}
-        maxLength={200}
-        onChange={(e) => setReason(e.target.value)}
-        placeholder="Escribe el motivo"
-        className={inputClass}
-      />
-      <div className="flex justify-end gap-2">
-        <button className={smallButton} disabled={saving} onClick={() => setOpen(false)}>
+      <div className="space-y-2">
+        <label htmlFor="cancel-reason" className={LABEL}>
+          Motivo (se publica y se envía a los jugadores)
+        </label>
+        <input
+          id="cancel-reason"
+          value={reason}
+          maxLength={200}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder="Escribe el motivo"
+          className={INPUT}
+        />
+      </div>
+      <div className="flex flex-wrap justify-end gap-2">
+        <button
+          type="button"
+          className={BTN_OUTLINE}
+          disabled={saving}
+          onClick={() => setOpen(false)}
+        >
           Volver
         </button>
         <button
-          disabled={saving || reason.trim().length < 3}
-          className="inline-flex items-center gap-1.5 rounded-md bg-red-500 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40"
-          onClick={() =>
-            run(
-              () => cancelFn({ data: { ...slotOf(entry), reason: reason.trim() } }),
-              "Torneo cancelado. Se avisó a los jugadores.",
-            )
-          }
+          type="button"
+          disabled={saving || motive.length < 3}
+          className={`${BTN_OUTLINE} border-destructive/50 text-destructive hover:text-destructive`}
+          onClick={() => setConfirming(true)}
         >
-          {saving ? <Loader2 size={12} className="animate-spin" /> : <Ban size={12} />}
-          Confirmar cancelación
+          <Ban size={14} aria-hidden /> Cancelar torneo…
         </button>
       </div>
+
+      <AlertDialog open={confirming} onOpenChange={(o) => !saving && setConfirming(o)}>
+        <AlertDialogContent className="z-[100]">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              ¿Cancelar el torneo del {when}
+              {entry.start_time ? `, ${entry.start_time.slice(0, 5)}` : ""}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Se publica el motivo “{motive}” y se avisa a los jugadores interesados y a quienes
+              siguen tu tienda. Puedes deshacerlo mientras el torneo no empiece.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={saving}>Volver</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={saving}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={(ev) => {
+                ev.preventDefault();
+                void run(
+                  () => cancelFn({ data: { ...slotOf(entry), reason: motive } }),
+                  "Torneo cancelado. Se avisó a los jugadores.",
+                ).then(() => setConfirming(false));
+              }}
+            >
+              {saving && <Loader2 size={14} className="animate-spin" aria-hidden />}
+              {saving ? "Cancelando…" : "Cancelar torneo"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
