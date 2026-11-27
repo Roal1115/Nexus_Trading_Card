@@ -141,7 +141,8 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
     today.setHours(23, 59, 59, 999);
 
     let rangeStart: Date;
-    let rangeEnd: Date = data.date_to ? new Date(data.date_to + "T23:59:59") : today;
+    // Fin del rango = día de México (el server de Cloudflare corre en UTC).
+    const rangeEnd = new Date((data.date_to ?? todayInMexicoStr()) + "T23:59:59");
 
     if (data.date_from) {
       rangeStart = new Date(data.date_from + "T00:00:00");
@@ -176,6 +177,22 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
       ? tournamentsQuery.eq("league_id", data.league_id)
       : tournamentsQuery.is("league_id", null);
     const { data: tournamentsInStore } = await tournamentsQuery;
+
+    // Subidos y aún en revisión: no cuentan todavía, pero el organizador debe saber que faltan.
+    let pendingQuery = admin
+      .from("tournaments")
+      .select("id", { count: "exact", head: true })
+      .eq("store_id", storeId)
+      .eq("status", "DRAFT")
+      .is("rejection_reason", null)
+      .gte("tournament_date", toLocalDateStr(rangeStart))
+      .lte("tournament_date", toLocalDateStr(rangeEnd));
+    pendingQuery = data.league_id
+      ? pendingQuery.eq("league_id", data.league_id)
+      : pendingQuery.is("league_id", null);
+    if (data.game_id) pendingQuery = pendingQuery.eq("game_id", data.game_id);
+    const { count: pendingReview, error: pendingError } = await pendingQuery;
+    if (pendingError) failDb(pendingError);
 
     const tournamentIds = (tournamentsInStore ?? []).map((t) => t.id);
     const tournamentMap = new Map((tournamentsInStore ?? []).map((t) => [t.id, t]));
@@ -338,7 +355,7 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
         }
       }
       return {
-        week_start: w.start.toISOString().split("T")[0],
+        week_start: toLocalDateStr(w.start),
         players: players.size,
         new_players: newPlayers,
         returning_players: returningPlayers,
@@ -410,10 +427,12 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
       store_id: storeId,
       league_id: data.league_id ?? null,
       available_leagues: activeLeagues ?? [],
+      // toLocalDateStr y no toISOString: 23:59 local en UTC ya es el día siguiente.
       range: {
-        start: rangeStart.toISOString().split("T")[0],
-        end: rangeEnd.toISOString().split("T")[0],
+        start: toLocalDateStr(rangeStart),
+        end: toLocalDateStr(rangeEnd),
       },
+      pending_review: pendingReview ?? 0,
       total_players: playersInRange.size,
       total_attendance: totalAttendance,
       avg_players_per_tournament: Math.round(avgPlayersPerTournament * 10) / 10,

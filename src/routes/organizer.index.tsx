@@ -72,6 +72,7 @@ function OrganizerHome() {
     state: "loading",
   });
   const [appeals, setAppeals] = useState<Section<number>>({ state: "loading" });
+  const [insightsKey, setInsightsKey] = useState(0);
 
   const load = useCallback(async () => {
     setTournaments({ state: "loading" });
@@ -124,7 +125,10 @@ function OrganizerHome() {
           variant="outline"
           size="icon"
           className="size-11 shrink-0 sm:size-9"
-          onClick={() => void load()}
+          onClick={() => {
+            setInsightsKey((k) => k + 1);
+            void load();
+          }}
           aria-label="Actualizar Inicio"
         >
           <RefreshCw size={14} aria-hidden />
@@ -145,7 +149,7 @@ function OrganizerHome() {
           <WeekSection week={week} onRetry={load} />
         </div>
       </div>
-      <HomeInsights enabled={!!player} />
+      <HomeInsights enabled={!!player} refreshKey={insightsKey} />
     </div>
   );
 }

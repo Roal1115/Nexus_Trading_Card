@@ -32,7 +32,14 @@ function trendSummary(trend: Insights["trend"]) {
 }
 
 // Estado de jugadores + asistencia: reutiliza getStoreAnalytics (rango por defecto).
-export function HomeInsights({ enabled }: { enabled: boolean }) {
+// refreshKey: el botón "Actualizar Inicio" lo sube para recargar también este bloque.
+export function HomeInsights({
+  enabled,
+  refreshKey = 0,
+}: {
+  enabled: boolean;
+  refreshKey?: number;
+}) {
   const fetchAnalytics = useServerFn(getStoreAnalytics);
   const [s, setS] = useState<Section<Insights>>({ state: "loading" });
 
@@ -53,7 +60,7 @@ export function HomeInsights({ enabled }: { enabled: boolean }) {
 
   useEffect(() => {
     if (enabled) load();
-  }, [enabled, load]);
+  }, [enabled, load, refreshKey]);
 
   const busy = s.state === "loading";
   const body = (empty: string, ok: (d: Insights) => React.ReactNode) =>

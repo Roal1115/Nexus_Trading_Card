@@ -365,6 +365,14 @@ function OrganizerAnalytics() {
           <Stat label="Jugadores por torneo (promedio)" value={data.avg_players_per_tournament} />
           <Stat label="Puntos por jugador (promedio)" value={data.avg_points_per_player} />
         </dl>
+        {data.pending_review > 0 && (
+          <p className="mt-4 text-sm text-foreground-secondary">
+            {data.pending_review === 1
+              ? "1 torneo en revisión todavía no se incluye."
+              : `${data.pending_review} torneos en revisión todavía no se incluyen.`}{" "}
+            Cuenta cuando se apruebe.
+          </p>
+        )}
       </section>
 
       {/* Tendencia de asistencia */}
@@ -422,7 +430,7 @@ function OrganizerAnalytics() {
           semana cumplen 3 torneos de la tienda sin venir (pasan a "Por recuperar").
         </p>
         <ResponsiveContainer width="100%" height={220}>
-          <BarChart data={data.attendance_trend} barCategoryGap="30%">
+          <BarChart data={data.attendance_trend} barCategoryGap="30%" stackOffset="sign">
             <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} vertical={false} />
             <XAxis dataKey="week_start" {...AXIS} />
             <YAxis allowDecimals={false} {...AXIS} />
