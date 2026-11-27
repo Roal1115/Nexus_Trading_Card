@@ -21,3 +21,13 @@ export function nextPrimaryLeague(
   if (!remaining.length) return { blocked: true };
   return { league_id: remaining[0] };
 }
+
+// Una liga interna la controla la tienda: un torneo cuenta para ella desde que se sube,
+// aunque el circuito siga revisándolo. Deja de contar si se rechaza o se despublica.
+// Las consultas filtran por estos estados y luego descartan los rechazados con countsForLeague.
+export const LEAGUE_COUNTED_STATUSES = ["DRAFT", "APPROVED", "PUBLISHED"] as const;
+
+export function countsForLeague(t: { status: string | null; rejection_reason: string | null }) {
+  if (t.status === "DRAFT") return !t.rejection_reason;
+  return t.status === "APPROVED" || t.status === "PUBLISHED";
+}

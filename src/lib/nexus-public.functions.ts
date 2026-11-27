@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getNexusAdmin, failDb } from "./nexus-admin.server";
 import { toLocalDateStr, todayInMexicoStr } from "./utils";
 import { getClientIp } from "./rate-limit.server";
+import { countsForLeague, LEAGUE_COUNTED_STATUSES } from "./league-assignment";
 import { storeRegion } from "./store-regions";
 
 // ─── Dedupe de vistas de tienda por IP+sección ────────────────────────────
@@ -617,13 +618,16 @@ async function computeLeagueStandings(
   if (!tournamentIds.length) return [];
   const { data: results } = await admin
     .from("tournament_results")
-    .select("player_id, points_earned, rank, omw_percentage, tournaments!inner(status)")
+    .select(
+      "player_id, points_earned, rank, omw_percentage, tournaments!inner(status, rejection_reason)",
+    )
     .in("tournament_id", tournamentIds)
-    .in("tournaments.status", ["APPROVED", "PUBLISHED"]);
+    .in("tournaments.status", [...LEAGUE_COUNTED_STATUSES]);
 
   type Agg = { points: number; played: number; won: number; omw_sum: number; omw_count: number };
   const agg = new Map<string, Agg>();
   for (const r of (results ?? []) as any[]) {
+    if (!countsForLeague(r.tournaments)) continue;
     const a = agg.get(r.player_id) ?? { points: 0, played: 0, won: 0, omw_sum: 0, omw_count: 0 };
     a.points += r.points_earned ?? 0;
     a.played += 1;

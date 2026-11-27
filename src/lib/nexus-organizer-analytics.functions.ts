@@ -7,6 +7,7 @@ import type { TablesInsert } from "./database.types";
 import type { TournamentStatus } from "./nexus-admin-shared";
 
 import { PLAYER_STATUSES, lostDate, playerStatus, type PlayerStatus } from "./player-status";
+import { countsForLeague, LEAGUE_COUNTED_STATUSES } from "./league-assignment";
 
 function getWeekRanges(start: Date, end: Date): Array<{ start: Date; end: Date }> {
   const weeks: Array<{ start: Date; end: Date }> = [];
@@ -168,31 +169,52 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
       .eq("status", "active")
       .order("name");
 
-    let tournamentsQuery = admin
-      .from("tournaments")
-      .select("id, tournament_date, game_id")
-      .eq("store_id", storeId)
-      .in("status", ["APPROVED", "PUBLISHED"]);
-    tournamentsQuery = data.league_id
-      ? tournamentsQuery.eq("league_id", data.league_id)
-      : tournamentsQuery.is("league_id", null);
-    const { data: tournamentsInStore } = await tournamentsQuery;
+    // Circuito: league_id null y aprobado/publicado. Liga X: todo torneo vinculado a X en
+    // store_league_tournaments (también los del circuito), contado desde que se sube.
+    let tournamentsInStore: Array<{ id: string; tournament_date: string; game_id: string }>;
+    let pendingReview = 0;
+    if (data.league_id) {
+      const { data: links, error: le } = await admin
+        .from("store_league_tournaments")
+        .select("tournament_id")
+        .eq("league_id", data.league_id);
+      if (le) failDb(le);
+      const linkedIds = (links ?? []).map((l) => l.tournament_id);
+      const { data: rows, error: te } = linkedIds.length
+        ? await admin
+            .from("tournaments")
+            .select("id, tournament_date, game_id, status, rejection_reason")
+            .eq("store_id", storeId)
+            .in("id", linkedIds)
+            .in("status", [...LEAGUE_COUNTED_STATUSES])
+        : { data: [], error: null };
+      if (te) failDb(te);
+      tournamentsInStore = (rows ?? []).filter(countsForLeague);
+    } else {
+      const { data: rows, error: te } = await admin
+        .from("tournaments")
+        .select("id, tournament_date, game_id")
+        .eq("store_id", storeId)
+        .in("status", ["APPROVED", "PUBLISHED"])
+        .is("league_id", null);
+      if (te) failDb(te);
+      tournamentsInStore = rows ?? [];
 
-    // Subidos y aún en revisión: no cuentan todavía, pero el organizador debe saber que faltan.
-    let pendingQuery = admin
-      .from("tournaments")
-      .select("id", { count: "exact", head: true })
-      .eq("store_id", storeId)
-      .eq("status", "DRAFT")
-      .is("rejection_reason", null)
-      .gte("tournament_date", toLocalDateStr(rangeStart))
-      .lte("tournament_date", toLocalDateStr(rangeEnd));
-    pendingQuery = data.league_id
-      ? pendingQuery.eq("league_id", data.league_id)
-      : pendingQuery.is("league_id", null);
-    if (data.game_id) pendingQuery = pendingQuery.eq("game_id", data.game_id);
-    const { count: pendingReview, error: pendingError } = await pendingQuery;
-    if (pendingError) failDb(pendingError);
+      // Subidos y aún en revisión: no cuentan todavía, pero el organizador debe saber que faltan.
+      let pendingQuery = admin
+        .from("tournaments")
+        .select("id", { count: "exact", head: true })
+        .eq("store_id", storeId)
+        .eq("status", "DRAFT")
+        .is("rejection_reason", null)
+        .is("league_id", null)
+        .gte("tournament_date", toLocalDateStr(rangeStart))
+        .lte("tournament_date", toLocalDateStr(rangeEnd));
+      if (data.game_id) pendingQuery = pendingQuery.eq("game_id", data.game_id);
+      const { count, error: pe } = await pendingQuery;
+      if (pe) failDb(pe);
+      pendingReview = count ?? 0;
+    }
 
     const tournamentIds = (tournamentsInStore ?? []).map((t) => t.id);
     const tournamentMap = new Map((tournamentsInStore ?? []).map((t) => [t.id, t]));
@@ -432,7 +454,7 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
         start: toLocalDateStr(rangeStart),
         end: toLocalDateStr(rangeEnd),
       },
-      pending_review: pendingReview ?? 0,
+      pending_review: pendingReview,
       total_players: playersInRange.size,
       total_attendance: totalAttendance,
       avg_players_per_tournament: Math.round(avgPlayersPerTournament * 10) / 10,
