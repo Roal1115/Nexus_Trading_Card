@@ -589,3 +589,125 @@ export const getOrganizerPlayerDetail = createServerFn({ method: "POST" })
   });
 
 // ---------- Historial de Torneos (organizer scoped) ----------
+
+// ---------- Circuito y ligas lado a lado ----------
+// Un torneo puede contar para el circuito y para una o más ligas: cada fila es un alcance
+// independiente y las filas NO se suman. Mismas reglas que getStoreAnalytics: circuito =
+// league_id null y aprobado/publicado; liga = vinculado en store_league_tournaments y
+// countsForLeague. Sin invitados aún separados (ver plan de estadísticas).
+export const getScopeSummary = createServerFn({ method: "POST" })
+  .middleware([requireNexusOrganizer])
+  .inputValidator((d: { date_from: string; date_to: string; game_id?: string | null }) =>
+    z
+      .object({
+        date_from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        date_to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        game_id: z.string().uuid().nullable().optional(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { admin, player } = context;
+    const storeId = player.home_store_id;
+    if (!storeId) throw new Error("Tu cuenta no tiene una tienda asignada");
+
+    const { data: leagues, error: le } = await admin
+      .from("store_leagues")
+      .select("id, name")
+      .eq("store_id", storeId)
+      .eq("status", "active")
+      .order("name");
+    if (le) failDb(le);
+
+    let tq = admin
+      .from("tournaments")
+      .select("id, tournament_date, status, rejection_reason, league_id")
+      .eq("store_id", storeId)
+      .in("status", [...LEAGUE_COUNTED_STATUSES]);
+    if (data.game_id) tq = tq.eq("game_id", data.game_id);
+    const { data: tournaments, error: te } = await tq;
+    if (te) failDb(te);
+    const byId = new Map((tournaments ?? []).map((t) => [t.id, t]));
+
+    const leagueIds = (leagues ?? []).map((l) => l.id);
+    const { data: links, error: lke } = leagueIds.length
+      ? await admin
+          .from("store_league_tournaments")
+          .select("league_id, tournament_id")
+          .in("league_id", leagueIds)
+      : { data: [], error: null };
+    if (lke) failDb(lke);
+
+    const ids = [...byId.keys()];
+    const { data: results, error: re } = ids.length
+      ? await admin
+          .from("tournament_results")
+          .select("player_id, tournament_id")
+          .in("tournament_id", ids)
+      : { data: [], error: null };
+    if (re) failDb(re);
+
+    const circuitIds = new Set(
+      (tournaments ?? [])
+        .filter(
+          (t) => t.league_id === null && (t.status === "APPROVED" || t.status === "PUBLISHED"),
+        )
+        .map((t) => t.id),
+    );
+
+    const summarize = (scopeIds: Set<string>) => {
+      const inRange = (id: string) => {
+        const d = byId.get(id)?.tournament_date ?? "";
+        return d >= data.date_from && d <= data.date_to;
+      };
+      const firstVisit = new Map<string, string>();
+      const perEvent = new Map<string, number>();
+      const players = new Set<string>();
+      for (const r of results ?? []) {
+        if (!scopeIds.has(r.tournament_id)) continue;
+        const date = byId.get(r.tournament_id)!.tournament_date;
+        const prev = firstVisit.get(r.player_id);
+        if (!prev || date < prev) firstVisit.set(r.player_id, date);
+        if (!inRange(r.tournament_id)) continue;
+        perEvent.set(r.tournament_id, (perEvent.get(r.tournament_id) ?? 0) + 1);
+        players.add(r.player_id);
+      }
+      const sizes = [...perEvent.values()].sort((a, b) => a - b);
+      const mid = Math.floor(sizes.length / 2);
+      const median = !sizes.length
+        ? 0
+        : sizes.length % 2
+          ? sizes[mid]
+          : Math.round(((sizes[mid - 1] + sizes[mid]) / 2) * 10) / 10;
+      const newPlayers = [...players].filter((p) => {
+        const f = firstVisit.get(p)!;
+        return f >= data.date_from && f <= data.date_to;
+      }).length;
+      const eventIds = [...perEvent.keys()];
+      return {
+        events: eventIds.length,
+        median_players: median,
+        unique_players: players.size,
+        new_players: newPlayers,
+        also_circuit: eventIds.filter((id) => circuitIds.has(id)).length,
+      };
+    };
+
+    return {
+      scopes: [
+        { id: null, name: "Circuito Nacional", ...summarize(circuitIds) },
+        ...(leagues ?? []).map((l) => {
+          const scopeIds = new Set(
+            (links ?? [])
+              .filter((k) => k.league_id === l.id)
+              .map((k) => k.tournament_id)
+              .filter((id) => {
+                const t = byId.get(id);
+                return !!t && countsForLeague(t);
+              }),
+          );
+          return { id: l.id, name: l.name, ...summarize(scopeIds) };
+        }),
+      ],
+    };
+  });

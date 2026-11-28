@@ -26,14 +26,19 @@ import {
 import { Link } from "@tanstack/react-router";
 import { AXIS, CHART, TOOLTIP } from "@/components/organizer/chart-theme";
 import { useNexusRole } from "@/hooks/use-nexus-role";
-import { getStoreAnalytics, getStorePageViewAnalytics } from "@/lib/nexus-organizer.functions";
+import {
+  getScopeSummary,
+  getStoreAnalytics,
+  getStorePageViewAnalytics,
+} from "@/lib/nexus-organizer.functions";
+import { useQuery } from "@tanstack/react-query";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScopeFilters } from "@/components/organizer/scope-filters";
 import { SkeletonLine, SkeletonBlock } from "@/components/ui/skeleton-loader";
-import { BTN_OUTLINE, FOCUS_RING, SECTION } from "@/components/stores/store-ui";
+import { BTN_OUTLINE, FOCUS_RING, InlineError, SECTION } from "@/components/stores/store-ui";
 
 export const Route = createFileRoute("/organizer/analytics")({
   head: () => ({ meta: [{ title: "Estadísticas — Nexus" }] }),
@@ -180,6 +185,81 @@ function ReturnTable({ cohorts }: { cohorts: AnalyticsResult["return_cohorts"] }
                   </td>
                   <td className="px-3 py-2 text-right font-mono-stat tabular-nums text-foreground-secondary">
                     {c.pending}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ScopeTable({ from, to, gameId }: { from: string; to: string; gameId: string | null }) {
+  const fetchSummary = useServerFn(getScopeSummary);
+  const { data, error, isPending, refetch } = useQuery({
+    queryKey: ["scope-summary", from, to, gameId],
+    queryFn: () => fetchSummary({ data: { date_from: from, date_to: to, game_id: gameId } }),
+  });
+  return (
+    <section className={SECTION}>
+      <h2 className="text-xl font-semibold">Circuito y ligas</h2>
+      <p className="mt-1 text-sm text-foreground-secondary">
+        Un torneo puede contar para el circuito y para una o más ligas, así que estas cifras no se
+        suman. Mismo periodo y TCG que arriba.
+      </p>
+      {error ? (
+        <div className="mt-4">
+          <InlineError onRetry={() => void refetch()}>
+            No pudimos cargar la comparación.
+          </InlineError>
+        </div>
+      ) : isPending ? (
+        <SkeletonBlock className="mt-4 h-24 w-full rounded-md" />
+      ) : (
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="border-y border-border text-left text-foreground-secondary">
+              <tr>
+                <th scope="col" className="px-3 py-2 font-medium">
+                  Alcance
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  Torneos
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  Jugadores por torneo (mediana)
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  Jugadores únicos
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  Nuevos
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  También del circuito
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {data.scopes.map((sc) => (
+                <tr key={sc.id ?? "circuito"}>
+                  <th scope="row" className="px-3 py-2 text-left font-medium">
+                    {sc.name}
+                  </th>
+                  <td className="px-3 py-2 text-right font-mono-stat tabular-nums">{sc.events}</td>
+                  <td className="px-3 py-2 text-right font-mono-stat tabular-nums">
+                    {sc.events ? sc.median_players : "—"}
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono-stat tabular-nums">
+                    {sc.unique_players}
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono-stat tabular-nums">
+                    {sc.new_players}
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono-stat tabular-nums text-foreground-secondary">
+                    {sc.id === null || !sc.events ? "—" : `${sc.also_circuit} de ${sc.events}`}
                   </td>
                 </tr>
               ))}
@@ -563,6 +643,11 @@ function OrganizerAnalytics() {
 
       {/* ¿Vuelven los que vienen por primera vez? */}
       <ReturnTable cohorts={data.return_cohorts} />
+
+      {/* Circuito y cada liga por separado: un torneo puede contar en varios */}
+      {data.available_leagues.length > 0 && (
+        <ScopeTable from={data.range.start} to={data.range.end} gameId={selectedGameId} />
+      )}
 
       {/* Visitas a la página pública de la tienda */}
       <StorePageViewsCard />
