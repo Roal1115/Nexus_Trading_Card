@@ -31,3 +31,18 @@ export function countsForLeague(t: { status: string | null; rejection_reason: st
   if (t.status === "DRAFT") return !t.rejection_reason;
   return t.status === "APPROVED" || t.status === "PUBLISHED";
 }
+
+// Hora de inicio de un torneo según el horario de la tienda (se guarda al subirlo, así un
+// cambio de horario después no reescribe la historia). Circuito: el horario nacional de ese
+// TCG y día (único por tienda). Solo liga: su horario propio de ese día, con el cambio puntual
+// de esa fecha si lo hay; sin horario propio, el nacional. Si es ambiguo, null: mejor sin hora
+// que con una equivocada.
+export function scheduledStartTime(
+  leagueId: string | null,
+  nationalTime: string | null,
+  leagueSlots: Array<{ start_time: string; override_time: string | null }>,
+): string | null {
+  if (!leagueId || leagueSlots.length === 0) return nationalTime;
+  if (leagueSlots.length > 1) return null;
+  return leagueSlots[0].override_time ?? leagueSlots[0].start_time;
+}

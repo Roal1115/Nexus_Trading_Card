@@ -1,6 +1,11 @@
 // Reglas puras de circuito/ligas: npx tsx scripts/league-assignment.check.mts
 import assert from "node:assert/strict";
-import { assignLeagues, countsForLeague, nextPrimaryLeague } from "../src/lib/league-assignment.ts";
+import {
+  assignLeagues,
+  countsForLeague,
+  nextPrimaryLeague,
+  scheduledStartTime,
+} from "../src/lib/league-assignment.ts";
 
 const A = "liga-a";
 const B = "liga-b";
@@ -50,3 +55,32 @@ assert.equal(countsForLeague(st("APPROVED")), true);
 assert.equal(countsForLeague(st("PUBLISHED")), true);
 assert.equal(countsForLeague(st("UNPUBLISHED")), false, "despublicado no cuenta");
 console.log("countsForLeague: all checks passed");
+
+// Hora del torneo al subirlo.
+const slot = (start_time: string, override_time: string | null = null) => ({
+  start_time,
+  override_time,
+});
+assert.equal(scheduledStartTime(null, "19:00:00", []), "19:00:00", "circuito: horario nacional");
+assert.equal(scheduledStartTime(null, null, []), null, "circuito sin horario ese día");
+assert.equal(
+  scheduledStartTime("L", "19:00:00", [slot("18:00:00")]),
+  "18:00:00",
+  "liga: su horario",
+);
+assert.equal(
+  scheduledStartTime("L", "19:00:00", [slot("18:00:00", "17:30:00")]),
+  "17:30:00",
+  "cambio de esa fecha",
+);
+assert.equal(
+  scheduledStartTime("L", "19:00:00", []),
+  "19:00:00",
+  "liga sin horario propio: nacional",
+);
+assert.equal(
+  scheduledStartTime("L", "19:00:00", [slot("18:00:00"), slot("20:00:00")]),
+  null,
+  "ambiguo",
+);
+console.log("scheduledStartTime: all checks passed");
