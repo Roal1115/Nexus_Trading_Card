@@ -31,14 +31,11 @@ export type WeekEntry = {
 };
 
 /**
- * Calendario de la semana (getOrganizerCalendar): torneos ya jugados sin
- * resultados (acción: subirlos) y los que faltan por jugarse.
+ * Lo que falta por jugarse esta semana (getOrganizerCalendar). Los atrasados salen de
+ * getOrganizerOverdue, que mira 8 semanas y no solo esta.
  */
-export function weekOutlook<T extends WeekEntry>(entries: T[]): { overdue: T[]; upcoming: T[] } {
-  return {
-    overdue: entries.filter((e) => e.report_status === "overdue"),
-    upcoming: entries.filter(
-      (e) => e.report_status === "upcoming" || (e.is_today && e.report_status === "pending"),
-    ),
-  };
+export function weekUpcoming<T extends WeekEntry>(entries: T[]): T[] {
+  return entries.filter(
+    (e) => e.report_status === "upcoming" || (e.is_today && e.report_status === "pending"),
+  );
 }

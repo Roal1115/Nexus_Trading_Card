@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireNexusOrganizer } from "./nexus-auth.middleware";
 import { getNexusAdmin, failDb } from "./nexus-admin.server";
-import { todayInMexicoStr, mondayOfWeek, toLocalDateStr } from "./utils";
+import { mexicoDateStr, todayInMexicoStr, mondayOfWeek, toLocalDateStr } from "./utils";
 import { loadCancellations, occurrenceKey } from "./nexus-schedule-events.server";
 import type { TablesInsert } from "./database.types";
 import type { TournamentStatus } from "./nexus-admin-shared";
@@ -189,7 +189,7 @@ async function buildOrganizerWeek(admin: any, storeId: string | null, weekStart?
   // Un horario creado después de esa fecha no existía entonces: no genera "Sin resultados"
   // falsos al mirar semanas pasadas. (Un horario borrado ya no aparece; eso no se puede saber.)
   const existedOn = (s: any, e: { date: string }) =>
-    !s.created_at || String(s.created_at).slice(0, 10) <= e.date;
+    !s.created_at || mexicoDateStr(new Date(s.created_at)) <= e.date;
   const entries = [
     ...(schedules ?? []).map(
       (s: any) => [s, buildEntry(s, null, sharedLeagueNameByNationalId.get(s.id) ?? null)] as const,
@@ -247,7 +247,8 @@ export const getOrganizerOverdue = createServerFn({ method: "POST" })
     z.object({ weeks: z.number().int().min(1).max(26).default(8) }).parse(d),
   )
   .handler(async ({ data, context }) => {
-    const monday = mondayOfWeek(new Date());
+    // Lunes de la semana en México (el server corre en UTC: el domingo en la noche ya es lunes).
+    const monday = mondayOfWeek(new Date(`${todayInMexicoStr()}T12:00:00`));
     const weeks = await Promise.all(
       Array.from({ length: data.weeks }, (_, i) => {
         const d = new Date(monday);

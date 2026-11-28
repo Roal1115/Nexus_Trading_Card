@@ -28,7 +28,7 @@ import {
   type Section,
 } from "@/components/panel/dashboard-format";
 import { HomeInsights } from "@/components/organizer/HomeInsights";
-import { tournamentsByTab, weekOutlook } from "@/components/organizer/organizer-home";
+import { tournamentsByTab, weekUpcoming } from "@/components/organizer/organizer-home";
 
 export const Route = createFileRoute("/organizer/")({
   head: () => ({ meta: [{ title: "Inicio — Organizador" }] }),
@@ -103,7 +103,7 @@ function OrganizerHome() {
             state: "ok",
             data: {
               overdue: od.overdue as CalendarEntry[],
-              upcoming: weekOutlook(cal.entries as CalendarEntry[]).upcoming,
+              upcoming: weekUpcoming(cal.entries as CalendarEntry[]),
             },
           }),
         (e) => setWeek({ state: "error", message: errMsg(e) }),

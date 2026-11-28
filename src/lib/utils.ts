@@ -40,7 +40,12 @@ export function toLocalDateStr(d: Date): string {
 // corra el proceso (el server en Cloudflare corre en UTC — a las 6pm MX
 // el "hoy" UTC ya es mañana).
 export function todayInMexicoStr(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(new Date());
+  return mexicoDateStr(new Date());
+}
+
+// Día de México ("YYYY-MM-DD") de cualquier instante, p. ej. un created_at en UTC.
+export function mexicoDateStr(d: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(d);
 }
 
 // "HH:MM" en hora de México.

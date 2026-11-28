@@ -2,7 +2,7 @@
 // Datos sintéticos: no toca la base. Cubre estados que hoy no existen en
 // producción (rechazado, próximos torneos de la semana).
 import assert from "node:assert/strict";
-import { tournamentsByTab, weekOutlook } from "../src/components/organizer/organizer-home.ts";
+import { tournamentsByTab, weekUpcoming } from "../src/components/organizer/organizer-home.ts";
 import { statusPresentation } from "../src/components/admin/status-presentation.ts";
 
 // --- Presentación para quien sube vs. quien revisa (solo texto) ---
@@ -64,7 +64,7 @@ assert.ok(
   "despublicado solo en Todos",
 );
 
-// --- Semana: atrasados vs. próximos ---
+// --- Semana: lo que falta por jugarse ---
 const week = [
   { id: "past-sent", report_status: "submitted" as const, is_today: false },
   { id: "past-missing", report_status: "overdue" as const, is_today: false },
@@ -72,13 +72,8 @@ const week = [
   { id: "today-ongoing", report_status: "pending" as const, is_today: true },
   { id: "later", report_status: "upcoming" as const, is_today: false },
 ];
-const w = weekOutlook(week);
 assert.deepEqual(
-  w.overdue.map((e) => e.id),
-  ["past-missing", "today-ended-missing"],
-);
-assert.deepEqual(
-  w.upcoming.map((e) => e.id),
+  weekUpcoming(week).map((e) => e.id),
   ["today-ongoing", "later"],
   "un atrasado nunca sale como próximo",
 );
