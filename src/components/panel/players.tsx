@@ -165,6 +165,7 @@ export function PlayersBrowser({
   busy,
   linkTo,
   linkSearch,
+  defaultSort = "last_visit",
   filters,
 }: {
   players: PlayerRow[];
@@ -172,11 +173,12 @@ export function PlayersBrowser({
   busy: boolean;
   linkTo: PlayerLink;
   linkSearch?: Record<string, string>;
+  defaultSort?: SortKey; // organizador: "priority"; el manager conserva "última visita"
   filters?: React.ReactNode;
 }) {
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<"all" | PlayerStatus>("all");
-  const [sort, setSort] = useState<SortKey>("priority");
+  const [sort, setSort] = useState<SortKey>(defaultSort);
   // Con lugares (organizador) no se ordena por puntos: no se comparan entre torneos.
   const hasPlaces = players.some((p) => p.best_rank !== undefined);
 

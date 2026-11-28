@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireNexusOrganizer } from "./nexus-auth.middleware";
-import { getNexusAdmin, failDb } from "./nexus-admin.server";
+import { getNexusAdmin, failDb, selectAllPages } from "./nexus-admin.server";
 import { todayInMexicoStr, mondayOfWeek, toLocalDateStr } from "./utils";
 import type { TablesInsert } from "./database.types";
 import type { TournamentStatus } from "./nexus-admin-shared";
@@ -226,19 +226,25 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
     const tournamentIds = (tournamentsInStore ?? []).map((t) => t.id);
     const tournamentMap = new Map((tournamentsInStore ?? []).map((t) => [t.id, t]));
 
-    const { data: allResults } = tournamentIds.length
-      ? await admin
-          .from("tournament_results")
-          .select("player_id, tournament_id, points_earned, rank")
-          .in("tournament_id", tournamentIds)
-      : {
-          data: [] as Array<{
+    // Todos los resultados de la tienda, paginados (sin el tope de 1000) y filtrados por la
+    // tienda en la base en vez de mandar una lista enorme de IDs; luego, solo los del alcance.
+    const allResults = tournamentIds.length
+      ? (
+          await selectAllPages<{
             player_id: string;
             tournament_id: string;
             points_earned: number | null;
             rank: number;
-          }>,
-        };
+          }>((from, to) =>
+            admin
+              .from("tournament_results")
+              .select("player_id, tournament_id, points_earned, rank, tournaments!inner(store_id)")
+              .eq("tournaments.store_id", storeId)
+              .order("id")
+              .range(from, to),
+          )
+        ).filter((r) => tournamentMap.has(r.tournament_id))
+      : [];
 
     // Build per-player list of tournament dates (all-time, for inactivity calc)
     let playerDatesAll = new Map<string, string[]>();
@@ -558,11 +564,14 @@ export const getOrganizerPlayerDetail = createServerFn({ method: "POST" })
 
     // Tamaño de cada torneo: un lugar solo se entiende junto al número de jugadores.
     const ids = rows.map((r) => r.tournaments.id);
-    const { data: entries, error: ee } = await admin
-      .from("tournament_results")
-      .select("tournament_id")
-      .in("tournament_id", ids);
-    if (ee) failDb(ee);
+    const entries = await selectAllPages<{ tournament_id: string }>((from, to) =>
+      admin
+        .from("tournament_results")
+        .select("tournament_id")
+        .in("tournament_id", ids)
+        .order("id")
+        .range(from, to),
+    );
     const fieldSize = new Map<string, number>();
     for (const e of entries ?? []) {
       fieldSize.set(e.tournament_id, (fieldSize.get(e.tournament_id) ?? 0) + 1);
@@ -638,14 +647,18 @@ export const getScopeSummary = createServerFn({ method: "POST" })
       : { data: [], error: null };
     if (lke) failDb(lke);
 
-    const ids = [...byId.keys()];
-    const { data: results, error: re } = ids.length
-      ? await admin
-          .from("tournament_results")
-          .select("player_id, tournament_id")
-          .in("tournament_id", ids)
-      : { data: [], error: null };
-    if (re) failDb(re);
+    const results = byId.size
+      ? (
+          await selectAllPages<{ player_id: string; tournament_id: string }>((from, to) =>
+            admin
+              .from("tournament_results")
+              .select("player_id, tournament_id, tournaments!inner(store_id)")
+              .eq("tournaments.store_id", storeId)
+              .order("id")
+              .range(from, to),
+          )
+        ).filter((r) => byId.has(r.tournament_id))
+      : [];
 
     const circuitIds = new Set(
       (tournaments ?? [])
