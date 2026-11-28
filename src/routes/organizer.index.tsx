@@ -16,6 +16,7 @@ import {
   getMyTournaments,
   getOrganizerBadgeCounts,
   getOrganizerCalendar,
+  getOrganizerOverdue,
 } from "@/lib/nexus-organizer.functions";
 import { TournamentStatusBadge } from "@/components/admin/TournamentStatusBadge";
 import { LoadError, Loading, Panel } from "@/components/panel/dashboard";
@@ -64,6 +65,7 @@ function OrganizerHome() {
   const fetchTournaments = useServerFn(getMyTournaments);
   const fetchCalendar = useServerFn(getOrganizerCalendar);
   const fetchCounts = useServerFn(getOrganizerBadgeCounts);
+  const fetchOverdue = useServerFn(getOrganizerOverdue);
 
   const [tournaments, setTournaments] = useState<Section<HomeData>>({ state: "loading" });
   const [week, setWeek] = useState<
@@ -94,8 +96,16 @@ function OrganizerHome() {
         },
         (e) => setTournaments({ state: "error", message: errMsg(e) }),
       ),
-      fetchCalendar({ data: {} }).then(
-        (res) => setWeek({ state: "ok", data: weekOutlook(res.entries as CalendarEntry[]) }),
+      // Pendientes de subir: últimas 8 semanas, no solo la actual. "Esta semana": lo que falta jugar.
+      Promise.all([fetchCalendar({ data: {} }), fetchOverdue({ data: { weeks: 8 } })]).then(
+        ([cal, od]) =>
+          setWeek({
+            state: "ok",
+            data: {
+              overdue: od.overdue as CalendarEntry[],
+              upcoming: weekOutlook(cal.entries as CalendarEntry[]).upcoming,
+            },
+          }),
         (e) => setWeek({ state: "error", message: errMsg(e) }),
       ),
       fetchCounts().then(
@@ -103,7 +113,7 @@ function OrganizerHome() {
         (e) => setAppeals({ state: "error", message: errMsg(e) }),
       ),
     ]);
-  }, [fetchTournaments, fetchCalendar, fetchCounts]);
+  }, [fetchTournaments, fetchCalendar, fetchCounts, fetchOverdue]);
 
   useEffect(() => {
     if (player) void load();
