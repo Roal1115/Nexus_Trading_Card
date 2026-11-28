@@ -21,6 +21,20 @@ export function failDb(error: { message?: string } | null | undefined): never {
 // Contraseña temporal para cuentas creadas por un admin. crypto.getRandomValues
 // existe en Workers y Node. 24 chars de un alfabeto de 56 ≈ 139 bits; el sufijo
 // fijo garantiza mayúscula, minúscula, dígito y símbolo.
+// PostgREST entrega como máximo 1000 filas por consulta y corta sin avisar: pide página por
+// página hasta que llegue una incompleta. La consulta debe tener un orden estable (.order("id")).
+export async function selectAllPages<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>,
+): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await page(from, from + 999);
+    if (error) failDb(error as { message?: string });
+    out.push(...(data ?? []));
+    if (!data || data.length < 1000) return out;
+  }
+}
+
 export function generateTempPassword(): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
   // Rechazo para evitar sesgo de módulo: solo bytes por debajo del mayor múltiplo del alfabeto.

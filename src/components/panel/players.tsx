@@ -33,7 +33,7 @@ import { errMsg, formatDate } from "./dashboard-format";
 type PlayerLink = "/organizer/players/$playerId" | "/tcg-manager/players/$playerId";
 type PlayersPath = "/organizer/players" | "/tcg-manager/players";
 type TournamentLink = "/organizer/tournaments/$id" | "/tcg-manager/tournaments/$id";
-type SortKey = "last_visit" | "tournaments" | "points";
+type SortKey = "priority" | "last_visit" | "tournaments" | "points";
 
 export type PlayerRow = {
   player_id: string;
@@ -44,6 +44,11 @@ export type PlayerRow = {
   missed_tournaments: number;
   last_visit: string;
   days_since: number;
+  // Solo organizador: mejor lugar en el rango con el tamaño de ese torneo, y si volvió tras
+  // faltar a 3+ torneos. El panel del manager no los trae y sigue mostrando puntos.
+  best_rank?: number | null;
+  best_field?: number | null;
+  reactivated?: boolean;
 };
 
 const TABS: Array<{ value: "all" | PlayerStatus; label: string }> = [
@@ -54,7 +59,16 @@ const TABS: Array<{ value: "all" | PlayerStatus; label: string }> = [
   { value: "ocasional", label: "Ocasionales" },
 ];
 
+const lastVisitFirst = (a: PlayerRow, b: PlayerRow) => b.last_visit.localeCompare(a.last_visit);
+
 const SORTERS: Record<SortKey, (a: PlayerRow, b: PlayerRow) => number> = {
+  // A quién recuperar primero: "Por recuperar" arriba, los que se fueron hace menos antes.
+  priority: (a, b) => {
+    const lostA = a.status === "por_recuperar";
+    const lostB = b.status === "por_recuperar";
+    if (lostA !== lostB) return lostA ? -1 : 1;
+    return lostA ? a.missed_tournaments - b.missed_tournaments : lastVisitFirst(a, b);
+  },
   last_visit: (a, b) => b.last_visit.localeCompare(a.last_visit),
   tournaments: (a, b) => b.tournaments_in_range - a.tournaments_in_range,
   points: (a, b) => b.points - a.points,
@@ -70,26 +84,54 @@ function lastVisitText(days: number) {
   return days === 1 ? "Vino ayer" : `Vino hace ${days} días`;
 }
 
-function PlayerItem({ player, linkTo }: { player: PlayerRow; linkTo: PlayerLink }) {
+const placeText = (rank: number, field: number) => `mejor lugar ${rank}.º de ${field}`;
+
+function PlayerItem({
+  player,
+  linkTo,
+  linkSearch,
+}: {
+  player: PlayerRow;
+  linkTo: PlayerLink;
+  linkSearch?: Record<string, string>;
+}) {
+  const result =
+    player.best_rank === undefined
+      ? `${player.points} pts`
+      : player.best_rank && player.best_field
+        ? placeText(player.best_rank, player.best_field)
+        : null;
   const detail =
     player.status === "por_recuperar"
       ? `Faltó a ${plural(player.missed_tournaments, "torneo")}`
-      : `${plural(player.tournaments_in_range, "torneo")} · ${player.points} pts`;
+      : [plural(player.tournaments_in_range, "torneo"), result].filter(Boolean).join(" · ");
+  // Torneos de la tienda desde su última visita, aunque aún no sea "por recuperar".
+  const missedSince =
+    player.status !== "por_recuperar" && player.missed_tournaments > 0
+      ? ` · faltó a ${player.missed_tournaments} desde entonces`
+      : "";
   const color = PLAYER_STATUS_COLORS[player.status];
   return (
     <li className="border-t border-white/5 first:border-t-0">
       <Link
         to={linkTo}
         params={{ playerId: player.player_id }}
+        search={linkSearch as never}
         className="flex items-center justify-between gap-3 px-4 py-3 transition hover:bg-white/5"
       >
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-white">{player.geek_tag}</p>
           <p className="mt-0.5 text-xs text-gray-400">
             {detail} · {lastVisitText(player.days_since)}
+            {missedSince}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          {player.reactivated && player.status !== "por_recuperar" && (
+            <Badge variant="outline" className="border-border text-foreground-secondary">
+              Reactivado
+            </Badge>
+          )}
           <Badge variant="outline" style={{ borderColor: color, color }}>
             {PLAYER_STATUS_LABELS[player.status]}
           </Badge>
@@ -122,17 +164,23 @@ export function PlayersBrowser({
   summary,
   busy,
   linkTo,
+  linkSearch,
+  defaultSort = "last_visit",
   filters,
 }: {
   players: PlayerRow[];
   summary: Record<PlayerStatus, number>;
   busy: boolean;
   linkTo: PlayerLink;
+  linkSearch?: Record<string, string>;
+  defaultSort?: SortKey; // organizador: "priority"; el manager conserva "última visita"
   filters?: React.ReactNode;
 }) {
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<"all" | PlayerStatus>("all");
-  const [sort, setSort] = useState<SortKey>("last_visit");
+  const [sort, setSort] = useState<SortKey>(defaultSort);
+  // Con lugares (organizador) no se ordena por puntos: no se comparan entre torneos.
+  const hasPlaces = players.some((p) => p.best_rank !== undefined);
 
   const visible = useMemo(() => {
     const q = fold(query.trim());
@@ -203,9 +251,10 @@ export function PlayersBrowser({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value="priority">Por recuperar primero</SelectItem>
                 <SelectItem value="last_visit">Última visita</SelectItem>
                 <SelectItem value="tournaments">Torneos</SelectItem>
-                <SelectItem value="points">Puntos</SelectItem>
+                {!hasPlaces && <SelectItem value="points">Puntos</SelectItem>}
               </SelectContent>
             </Select>
           </div>
@@ -224,7 +273,7 @@ export function PlayersBrowser({
           <>
             <ul className="glass overflow-hidden rounded-2xl">
               {pager.pageItems.map((p) => (
-                <PlayerItem key={p.player_id} player={p} linkTo={linkTo} />
+                <PlayerItem key={p.player_id} player={p} linkTo={linkTo} linkSearch={linkSearch} />
               ))}
             </ul>
             <TablePager
@@ -243,6 +292,7 @@ export function PlayersBrowser({
 
 type PlayerDetailData = {
   geek_tag: string;
+  scope_label?: string; // organizador: "Circuito Nacional" o la liga elegida en la lista
   total_points: number;
   last_visit: string;
   tournaments: Array<{
@@ -251,6 +301,7 @@ type PlayerDetailData = {
     game: string;
     store?: string;
     rank: number;
+    field_size?: number; // organizador: jugadores en ese torneo ("4.º de 22")
     points: number;
   }>;
 };
@@ -327,17 +378,31 @@ export function PlayerStaffView({
     );
   }
 
+  // Con tamaños de torneo (organizador) se muestra el mejor lugar, no la suma de puntos.
+  const best = data.tournaments.every((t) => t.field_size)
+    ? [...data.tournaments].sort(
+        (a, b) => a.rank - b.rank || (b.field_size ?? 0) - (a.field_size ?? 0),
+      )[0]
+    : undefined;
+
   return (
     <div className="space-y-4">
       {back}
       <header>
         <h1 className="break-words text-3xl font-bold text-white">{data.geek_tag}</h1>
-        <p className="mt-1 text-sm text-gray-400">{subtitle}</p>
+        <p className="mt-1 text-sm text-gray-400">
+          {subtitle}
+          {data.scope_label ? ` · ${data.scope_label}` : ""}
+        </p>
       </header>
 
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Stat label="Torneos" value={data.tournaments.length} />
-        <Stat label="Puntos" value={data.total_points} />
+        {best ? (
+          <Stat label="Mejor lugar" value={`${best.rank}.º de ${best.field_size}`} />
+        ) : (
+          <Stat label="Puntos" value={data.total_points} />
+        )}
         <Stat label="Última visita" value={formatDate(data.last_visit)} />
       </section>
 
@@ -359,7 +424,10 @@ export function PlayerStaffView({
                     {t.store ? ` · ${t.store}` : ""}
                   </p>
                   <p className="mt-0.5 text-xs text-gray-400">
-                    {formatDate(t.date)} · Lugar {t.rank} · {t.points} pts
+                    {formatDate(t.date)} ·{" "}
+                    {t.field_size
+                      ? `${t.rank}.º de ${t.field_size}`
+                      : `Lugar ${t.rank} · ${t.points} pts`}
                   </p>
                 </div>
                 <ChevronRight size={16} className="shrink-0 text-gray-500" aria-hidden />

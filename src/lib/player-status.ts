@@ -23,6 +23,15 @@ export function lostDate(
   return missed[MISSED_TO_RECOVER - 1] ?? null;
 }
 
+// "Reactivado": su última visita llegó después de faltar a 3+ torneos de la tienda, es decir,
+// ya era "por recuperar" y volvió. Misma cifra que playerStatus para no contradecirse.
+export function cameBack(playerDates: string[], storeDates: string[]): boolean {
+  const visits = [...new Set(playerDates)].sort();
+  if (visits.length < 2) return false;
+  const [prev, last] = visits.slice(-2);
+  return storeDates.filter((d) => d > prev && d < last).length >= MISSED_TO_RECOVER;
+}
+
 export const PLAYER_STATUS_LABELS: Record<PlayerStatus, string> = {
   frecuente: "Frecuente",
   ocasional: "Ocasional",
@@ -82,4 +91,50 @@ export function statusAcrossStores(
     tournaments.filter((t) => stores.has(t.store_id)).map((t) => t.date),
     today,
   );
+}
+
+// Regreso de primerizos por mes de su primera visita: ¿jugó en alguno de los siguientes
+// RETURN_WINDOW torneos de la tienda? Solo cuentan en el porcentaje quienes ya tuvieron
+// esos torneos (ventana cerrada); los demás van aparte como "en espera", para no inflar
+// ni hundir el porcentaje de los meses recientes. Fechas "YYYY-MM-DD".
+export const RETURN_WINDOW = 4;
+
+export type ReturnCohort = {
+  month: string; // "YYYY-MM"
+  first_timers: number;
+  closed: number; // ya pasaron sus siguientes RETURN_WINDOW torneos
+  returned: number; // de los cerrados, volvieron dentro de la ventana
+  pending: number; // aún no tienen RETURN_WINDOW torneos después de su primera visita
+};
+
+export function returnCohorts(
+  players: string[][],
+  storeDates: string[],
+  from: string,
+  to: string,
+): ReturnCohort[] {
+  const store = [...new Set(storeDates)].sort();
+  const byMonth = new Map<string, ReturnCohort>();
+  for (const raw of players) {
+    const dates = [...new Set(raw)].sort();
+    const first = dates[0];
+    if (!first || first < from || first > to) continue;
+    const month = first.slice(0, 7);
+    const row = byMonth.get(month) ?? {
+      month,
+      first_timers: 0,
+      closed: 0,
+      returned: 0,
+      pending: 0,
+    };
+    row.first_timers++;
+    const next = store.filter((d) => d > first).slice(0, RETURN_WINDOW);
+    if (next.length < RETURN_WINDOW) row.pending++;
+    else {
+      row.closed++;
+      if (dates.some((d) => d > first && d <= next[RETURN_WINDOW - 1])) row.returned++;
+    }
+    byMonth.set(month, row);
+  }
+  return [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month));
 }

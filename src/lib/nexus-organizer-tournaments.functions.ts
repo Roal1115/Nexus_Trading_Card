@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireNexusOrganizer } from "./nexus-auth.middleware";
 import { getNexusAdmin, failDb, removeTournamentFile } from "./nexus-admin.server";
 import { tournamentFilePath, tournamentIdOfFile } from "./tournament-file";
-import { assignLeagues } from "./league-assignment";
+import { assignLeagues, scheduledStartTime } from "./league-assignment";
 import { todayInMexicoStr, mondayOfWeek, toLocalDateStr } from "./utils";
 import { resolvePlayer, ONE_PIECE_SLUG } from "./player-identity.server";
 import type { TablesInsert } from "./database.types";
@@ -333,6 +333,43 @@ export const uploadTournamentResults = createServerFn({ method: "POST" })
       };
     }
 
+    // Hora de inicio tomada del horario de la tienda (ver scheduledStartTime).
+    const weekday = new Date(`${data.tournament_date}T12:00:00Z`).getUTCDay();
+    const { data: national, error: nse } = await admin
+      .from("store_schedules")
+      .select("start_time")
+      .eq("store_id", data.store_id)
+      .eq("game_id", data.game_id)
+      .eq("day_of_week", weekday)
+      .maybeSingle();
+    if (nse) failDb(nse);
+    let leagueSlots: Array<{ start_time: string; override_time: string | null }> = [];
+    if (leagueId) {
+      const { data: own, error: lse } = await admin
+        .from("store_league_schedules")
+        .select("id, start_time")
+        .eq("league_id", leagueId)
+        .eq("game_id", data.game_id)
+        .eq("day_of_week", weekday)
+        .eq("shares_national_slot", false);
+      if (lse) failDb(lse);
+      const ownIds = (own ?? []).map((s) => s.id);
+      const { data: overrides, error: oe } = ownIds.length
+        ? await admin
+            .from("store_league_schedule_overrides")
+            .select("league_schedule_id, start_time")
+            .in("league_schedule_id", ownIds)
+            .eq("occurrence_date", data.tournament_date)
+        : { data: [], error: null };
+      if (oe) failDb(oe);
+      leagueSlots = (own ?? []).map((s) => ({
+        start_time: s.start_time,
+        override_time:
+          (overrides ?? []).find((o) => o.league_schedule_id === s.id)?.start_time ?? null,
+      }));
+    }
+    const tournamentTime = scheduledStartTime(leagueId, national?.start_time ?? null, leagueSlots);
+
     const q = computeQualifying(data.tournament_date);
     // Épica 4: los torneos de liga interna son control total del organizador
     // — no pasan por la cola de aprobación del admin, se publican directo.
@@ -341,6 +378,7 @@ export const uploadTournamentResults = createServerFn({ method: "POST" })
       store_id: data.store_id,
       game_id: data.game_id,
       tournament_date: data.tournament_date,
+      tournament_time: tournamentTime,
       ...q,
       status: leagueId ? "PUBLISHED" : "DRAFT",
       csv_url: data.csv_url ?? null,

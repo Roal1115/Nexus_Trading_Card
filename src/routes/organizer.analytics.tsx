@@ -8,10 +8,11 @@ import {
   PLAYER_STATUS_HELP,
   PLAYER_STATUS_LABELS,
   PLAYER_STATUSES,
+  RETURN_WINDOW,
 } from "@/lib/player-status";
 import {
-  AreaChart,
-  Area,
+  ComposedChart,
+  Line,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -23,17 +24,21 @@ import {
   ReferenceLine,
 } from "recharts";
 import { Link } from "@tanstack/react-router";
-import { attendanceArea } from "@/components/organizer/attendance-area";
 import { AXIS, CHART, TOOLTIP } from "@/components/organizer/chart-theme";
 import { useNexusRole } from "@/hooks/use-nexus-role";
-import { getStoreAnalytics, getStorePageViewAnalytics } from "@/lib/nexus-organizer.functions";
+import {
+  getScopeSummary,
+  getStoreAnalytics,
+  getStorePageViewAnalytics,
+} from "@/lib/nexus-organizer.functions";
+import { useQuery } from "@tanstack/react-query";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScopeFilters } from "@/components/organizer/scope-filters";
 import { SkeletonLine, SkeletonBlock } from "@/components/ui/skeleton-loader";
-import { BTN_OUTLINE, FOCUS_RING, SECTION } from "@/components/stores/store-ui";
+import { BTN_OUTLINE, FOCUS_RING, InlineError, SECTION } from "@/components/stores/store-ui";
 
 export const Route = createFileRoute("/organizer/analytics")({
   head: () => ({ meta: [{ title: "Estadísticas — Nexus" }] }),
@@ -65,6 +70,204 @@ function Stat({ label, value, lead }: { label: string; value: number; lead?: boo
         {value}
       </dd>
     </div>
+  );
+}
+
+function AttendanceByEvent({ events }: { events: AnalyticsResult["events"] }) {
+  const last = events.at(-1);
+  const manyGames = new Set(events.map((e) => e.game_name)).size > 1;
+  return (
+    <section className={SECTION}>
+      <h2 className="text-xl font-semibold">Asistencia por torneo</h2>
+      <p className="mt-1 text-sm text-foreground-secondary">
+        {last
+          ? `Último torneo (${fmtDay(last.date)}): ${last.players} ${last.players === 1 ? "jugador" : "jugadores"} · promedio de los últimos 4: ${last.avg4}`
+          : "No hay torneos con resultados en este periodo."}
+      </p>
+      {events.length > 0 && (
+        <div className="mt-4">
+          <ResponsiveContainer width="100%" height={260}>
+            <ComposedChart data={events}>
+              <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} vertical={false} />
+              <XAxis dataKey="date" tickFormatter={fmtDay} {...AXIS} />
+              <YAxis allowDecimals={false} {...AXIS} />
+              <Tooltip
+                {...TOOLTIP}
+                cursor={{ fill: "rgba(255,255,255,0.04)" }}
+                labelFormatter={(label, payload) => {
+                  const game = payload?.[0]?.payload?.game_name;
+                  return `${fmtDay(String(label))}${manyGames && game ? ` · ${game}` : ""}`;
+                }}
+              />
+              <Legend wrapperStyle={{ fontSize: 12 }} />
+              <Bar
+                dataKey="players"
+                name="Jugadores"
+                fill={CHART.primary}
+                radius={[4, 4, 0, 0]}
+                maxBarSize={48}
+              />
+              <Line
+                type="monotone"
+                dataKey="avg4"
+                name="Promedio de 4 torneos"
+                stroke={CHART.muted}
+                strokeWidth={2}
+                strokeDasharray="4 4"
+                dot={false}
+              />
+            </ComposedChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </section>
+  );
+}
+
+const monthLabel = (ym: string) =>
+  new Date(`${ym}-15T12:00:00`).toLocaleDateString("es-MX", { month: "short", year: "numeric" });
+
+// Una tabla y no una gráfica: pocas filas, y cada porcentaje necesita su número de jugadores.
+function ReturnTable({ cohorts }: { cohorts: AnalyticsResult["return_cohorts"] }) {
+  return (
+    <section className={SECTION}>
+      <h2 className="text-xl font-semibold">¿Vuelven los que vienen por primera vez?</h2>
+      <p className="mt-1 text-sm text-foreground-secondary">
+        Volvió = jugó en alguno de los siguientes {RETURN_WINDOW} torneos de la tienda. El
+        porcentaje solo cuenta a quienes ya tuvieron esos {RETURN_WINDOW} torneos; los demás están
+        en espera.
+      </p>
+      {cohorts.length === 0 ? (
+        <p className="mt-4 text-sm text-foreground-secondary">
+          No hubo jugadores nuevos en este periodo.
+        </p>
+      ) : (
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="border-y border-border text-left text-foreground-secondary">
+              <tr>
+                <th scope="col" className="px-3 py-2 font-medium">
+                  Primera visita
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  Nuevos
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  Volvieron
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  En espera
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {cohorts.map((c) => (
+                <tr key={c.month}>
+                  <th scope="row" className="px-3 py-2 text-left font-medium capitalize">
+                    {monthLabel(c.month)}
+                  </th>
+                  <td className="px-3 py-2 text-right font-mono-stat tabular-nums">
+                    {c.first_timers}
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono-stat tabular-nums">
+                    {c.closed > 0 ? (
+                      <>
+                        <span className="font-semibold text-foreground">
+                          {Math.round((c.returned / c.closed) * 100)}%
+                        </span>{" "}
+                        <span className="text-foreground-secondary">
+                          ({c.returned} de {c.closed})
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-foreground-secondary">—</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono-stat tabular-nums text-foreground-secondary">
+                    {c.pending}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ScopeTable({ from, to, gameId }: { from: string; to: string; gameId: string | null }) {
+  const fetchSummary = useServerFn(getScopeSummary);
+  const { data, error, isPending, refetch } = useQuery({
+    queryKey: ["scope-summary", from, to, gameId],
+    queryFn: () => fetchSummary({ data: { date_from: from, date_to: to, game_id: gameId } }),
+  });
+  return (
+    <section className={SECTION}>
+      <h2 className="text-xl font-semibold">Circuito y ligas</h2>
+      <p className="mt-1 text-sm text-foreground-secondary">
+        Un torneo puede contar para el circuito y para una o más ligas, así que estas cifras no se
+        suman. Mismo periodo y TCG que arriba.
+      </p>
+      {error ? (
+        <div className="mt-4">
+          <InlineError onRetry={() => void refetch()}>
+            No pudimos cargar la comparación.
+          </InlineError>
+        </div>
+      ) : isPending ? (
+        <SkeletonBlock className="mt-4 h-24 w-full rounded-md" />
+      ) : (
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="border-y border-border text-left text-foreground-secondary">
+              <tr>
+                <th scope="col" className="px-3 py-2 font-medium">
+                  Alcance
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  Torneos
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  Jugadores por torneo (mediana)
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  Jugadores únicos
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  Nuevos
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  También del circuito
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {data.scopes.map((sc) => (
+                <tr key={sc.id ?? "circuito"}>
+                  <th scope="row" className="px-3 py-2 text-left font-medium">
+                    {sc.name}
+                  </th>
+                  <td className="px-3 py-2 text-right font-mono-stat tabular-nums">{sc.events}</td>
+                  <td className="px-3 py-2 text-right font-mono-stat tabular-nums">
+                    {sc.events ? sc.median_players : "—"}
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono-stat tabular-nums">
+                    {sc.unique_players}
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono-stat tabular-nums">
+                    {sc.new_players}
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono-stat tabular-nums text-foreground-secondary">
+                    {sc.id === null || !sc.events ? "—" : `${sc.also_circuit} de ${sc.events}`}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -356,63 +559,26 @@ function OrganizerAnalytics() {
             {fmtDay(data.range.start)} – {fmtDay(data.range.end)}
           </p>
         </div>
-        <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-border pt-4 @2xl:grid-cols-4">
+        <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-border pt-4 @2xl:grid-cols-3">
           <Stat label="Jugadores únicos en el periodo" value={data.total_players} />
           <Stat
             label="Asistencias totales (todas las inscripciones)"
             value={data.total_attendance}
           />
           <Stat label="Jugadores por torneo (promedio)" value={data.avg_players_per_tournament} />
-          <Stat label="Puntos por jugador (promedio)" value={data.avg_points_per_player} />
         </dl>
+        {data.pending_review > 0 && (
+          <p className="mt-4 text-sm text-foreground-secondary">
+            {data.pending_review === 1
+              ? "1 torneo en revisión todavía no se incluye."
+              : `${data.pending_review} torneos en revisión todavía no se incluyen.`}{" "}
+            Cuenta cuando se apruebe.
+          </p>
+        )}
       </section>
 
-      {/* Tendencia de asistencia */}
-      <div className={SECTION}>
-        <h2 className="text-xl font-semibold mb-1">Tendencia de Asistencia</h2>
-        <p className="text-xs text-muted-foreground mb-3">
-          Total de jugadores únicos por semana — si hubo más de un torneo esa semana, suma los de
-          ambos sin duplicar jugadores repetidos.
-        </p>
-        <ResponsiveContainer width="100%" height={280}>
-          <AreaChart data={data.attendance_trend}>
-            <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} />
-            <XAxis dataKey="week_start" {...AXIS} />
-            <YAxis allowDecimals={false} {...AXIS} />
-            <Tooltip
-              {...TOOLTIP}
-              cursor={{ stroke: CHART.primary, strokeWidth: 1, strokeOpacity: 0.35 }}
-              animationDuration={150}
-              animationEasing="ease-out"
-              labelFormatter={(label, payload) => {
-                const count = payload?.[0]?.payload?.tournament_count ?? 0;
-                const suffix =
-                  count > 1 ? ` · ${count} torneos esa semana` : count === 1 ? " · 1 torneo" : "";
-                return `${label}${suffix}`;
-              }}
-            />
-            <Legend wrapperStyle={{ fontSize: 12 }} />
-            {attendanceArea({
-              name: "Jugadores únicos",
-              isAnimationActive: true,
-              animationDuration: 1000,
-              activeDot: { r: 6, style: { transition: "cx 150ms ease-out, cy 150ms ease-out" } },
-            })}
-            <Area
-              type="monotone"
-              dataKey="total_entries"
-              name="Asistencias totales"
-              stroke={CHART.muted}
-              strokeWidth={2}
-              strokeDasharray="4 4"
-              fill="none"
-              isAnimationActive
-              animationDuration={1000}
-              activeDot={{ r: 6, style: { transition: "cx 150ms ease-out, cy 150ms ease-out" } }}
-            />
-          </AreaChart>
-        </ResponsiveContainer>
-      </div>
+      {/* Asistencia por torneo: una barra por evento, sin semanas vacías que parezcan caídas */}
+      <AttendanceByEvent events={data.events} />
 
       {/* Jugadores nuevos vs. los que regresan por semana */}
       <div className={SECTION}>
@@ -422,7 +588,7 @@ function OrganizerAnalytics() {
           semana cumplen 3 torneos de la tienda sin venir (pasan a "Por recuperar").
         </p>
         <ResponsiveContainer width="100%" height={220}>
-          <BarChart data={data.attendance_trend} barCategoryGap="30%">
+          <BarChart data={data.attendance_trend} barCategoryGap="30%" stackOffset="sign">
             <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} vertical={false} />
             <XAxis dataKey="week_start" {...AXIS} />
             <YAxis allowDecimals={false} {...AXIS} />
@@ -474,6 +640,14 @@ function OrganizerAnalytics() {
           </BarChart>
         </ResponsiveContainer>
       </div>
+
+      {/* ¿Vuelven los que vienen por primera vez? */}
+      <ReturnTable cohorts={data.return_cohorts} />
+
+      {/* Circuito y cada liga por separado: un torneo puede contar en varios */}
+      {data.available_leagues.length > 0 && (
+        <ScopeTable from={data.range.start} to={data.range.end} gameId={selectedGameId} />
+      )}
 
       {/* Visitas a la página pública de la tienda */}
       <StorePageViewsCard />

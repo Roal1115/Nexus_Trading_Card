@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireNexusOrganizer } from "./nexus-auth.middleware";
 import { failDb } from "./nexus-admin.server";
-import { nextPrimaryLeague } from "./league-assignment";
+import { countsForLeague, LEAGUE_COUNTED_STATUSES, nextPrimaryLeague } from "./league-assignment";
 
 // Épica 4: los tcg_manager NO tienen jurisdicción sobre ligas internas —
 // requireNexusOrganizer permite organizer/tcg_manager/admin, así que se
@@ -272,14 +272,12 @@ export const setLeagueTournaments = createServerFn({ method: "POST" })
     if (de) failDb(de);
 
     if (data.tournament_ids.length) {
-      const { error: ie } = await admin
-        .from("store_league_tournaments")
-        .insert(
-          data.tournament_ids.map((tournament_id) => ({
-            league_id: data.league_id,
-            tournament_id,
-          })),
-        );
+      const { error: ie } = await admin.from("store_league_tournaments").insert(
+        data.tournament_ids.map((tournament_id) => ({
+          league_id: data.league_id,
+          tournament_id,
+        })),
+      );
       if (ie) failDb(ie);
     }
     return { ok: true };
@@ -364,13 +362,14 @@ export const archiveStoreLeague = createServerFn({ method: "POST" })
     if (tournamentIds.length) {
       const { data: results, error: re } = await admin
         .from("tournament_results")
-        .select("player_id, points_earned, tournaments!inner(status)")
+        .select("player_id, points_earned, tournaments!inner(status, rejection_reason)")
         .in("tournament_id", tournamentIds)
-        .in("tournaments.status", ["APPROVED", "PUBLISHED"]);
+        .in("tournaments.status", [...LEAGUE_COUNTED_STATUSES]);
       if (re) failDb(re);
 
       const totals = new Map<string, number>();
       for (const r of results ?? []) {
+        if (!countsForLeague(r.tournaments)) continue;
         totals.set(r.player_id, (totals.get(r.player_id) ?? 0) + (r.points_earned ?? 0));
       }
       let best: [string, number] | null = null;
@@ -403,13 +402,13 @@ export const listStoreTournamentsForLeagues = createServerFn({ method: "POST" })
 
     const { data: tournaments, error } = await admin
       .from("tournaments")
-      .select("id, tournament_date, status, game_id, games(name)")
+      .select("id, tournament_date, status, rejection_reason, game_id, games(name)")
       .eq("store_id", data.store_id)
-      .in("status", ["PUBLISHED", "APPROVED"])
+      .in("status", [...LEAGUE_COUNTED_STATUSES])
       .order("tournament_date", { ascending: false });
     if (error) failDb(error);
     return {
-      tournaments: (tournaments ?? []).map((t: any) => ({
+      tournaments: (tournaments ?? []).filter(countsForLeague).map((t: any) => ({
         id: t.id,
         tournament_date: t.tournament_date,
         status: t.status,

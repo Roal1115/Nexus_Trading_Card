@@ -1,12 +1,20 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireNexusOrganizer } from "./nexus-auth.middleware";
-import { getNexusAdmin, failDb } from "./nexus-admin.server";
+import { getNexusAdmin, failDb, selectAllPages } from "./nexus-admin.server";
 import { todayInMexicoStr, mondayOfWeek, toLocalDateStr } from "./utils";
 import type { TablesInsert } from "./database.types";
 import type { TournamentStatus } from "./nexus-admin-shared";
 
-import { PLAYER_STATUSES, lostDate, playerStatus, type PlayerStatus } from "./player-status";
+import {
+  PLAYER_STATUSES,
+  cameBack,
+  lostDate,
+  playerStatus,
+  returnCohorts,
+  type PlayerStatus,
+} from "./player-status";
+import { countsForLeague, LEAGUE_COUNTED_STATUSES } from "./league-assignment";
 
 function getWeekRanges(start: Date, end: Date): Array<{ start: Date; end: Date }> {
   const weeks: Array<{ start: Date; end: Date }> = [];
@@ -141,7 +149,8 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
     today.setHours(23, 59, 59, 999);
 
     let rangeStart: Date;
-    let rangeEnd: Date = data.date_to ? new Date(data.date_to + "T23:59:59") : today;
+    // Fin del rango = día de México (el server de Cloudflare corre en UTC).
+    const rangeEnd = new Date((data.date_to ?? todayInMexicoStr()) + "T23:59:59");
 
     if (data.date_from) {
       rangeStart = new Date(data.date_from + "T00:00:00");
@@ -167,31 +176,75 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
       .eq("status", "active")
       .order("name");
 
-    let tournamentsQuery = admin
-      .from("tournaments")
-      .select("id, tournament_date, game_id")
-      .eq("store_id", storeId)
-      .in("status", ["APPROVED", "PUBLISHED"]);
-    tournamentsQuery = data.league_id
-      ? tournamentsQuery.eq("league_id", data.league_id)
-      : tournamentsQuery.is("league_id", null);
-    const { data: tournamentsInStore } = await tournamentsQuery;
+    // Circuito: league_id null y aprobado/publicado. Liga X: todo torneo vinculado a X en
+    // store_league_tournaments (también los del circuito), contado desde que se sube.
+    let tournamentsInStore: Array<{ id: string; tournament_date: string; game_id: string }>;
+    let pendingReview = 0;
+    if (data.league_id) {
+      const { data: links, error: le } = await admin
+        .from("store_league_tournaments")
+        .select("tournament_id")
+        .eq("league_id", data.league_id);
+      if (le) failDb(le);
+      const linkedIds = (links ?? []).map((l) => l.tournament_id);
+      const { data: rows, error: te } = linkedIds.length
+        ? await admin
+            .from("tournaments")
+            .select("id, tournament_date, game_id, status, rejection_reason")
+            .eq("store_id", storeId)
+            .in("id", linkedIds)
+            .in("status", [...LEAGUE_COUNTED_STATUSES])
+        : { data: [], error: null };
+      if (te) failDb(te);
+      tournamentsInStore = (rows ?? []).filter(countsForLeague);
+    } else {
+      const { data: rows, error: te } = await admin
+        .from("tournaments")
+        .select("id, tournament_date, game_id")
+        .eq("store_id", storeId)
+        .in("status", ["APPROVED", "PUBLISHED"])
+        .is("league_id", null);
+      if (te) failDb(te);
+      tournamentsInStore = rows ?? [];
+
+      // Subidos y aún en revisión: no cuentan todavía, pero el organizador debe saber que faltan.
+      let pendingQuery = admin
+        .from("tournaments")
+        .select("id", { count: "exact", head: true })
+        .eq("store_id", storeId)
+        .eq("status", "DRAFT")
+        .is("rejection_reason", null)
+        .is("league_id", null)
+        .gte("tournament_date", toLocalDateStr(rangeStart))
+        .lte("tournament_date", toLocalDateStr(rangeEnd));
+      if (data.game_id) pendingQuery = pendingQuery.eq("game_id", data.game_id);
+      const { count, error: pe } = await pendingQuery;
+      if (pe) failDb(pe);
+      pendingReview = count ?? 0;
+    }
 
     const tournamentIds = (tournamentsInStore ?? []).map((t) => t.id);
     const tournamentMap = new Map((tournamentsInStore ?? []).map((t) => [t.id, t]));
 
-    const { data: allResults } = tournamentIds.length
-      ? await admin
-          .from("tournament_results")
-          .select("player_id, tournament_id, points_earned")
-          .in("tournament_id", tournamentIds)
-      : {
-          data: [] as Array<{
+    // Todos los resultados de la tienda, paginados (sin el tope de 1000) y filtrados por la
+    // tienda en la base en vez de mandar una lista enorme de IDs; luego, solo los del alcance.
+    const allResults = tournamentIds.length
+      ? (
+          await selectAllPages<{
             player_id: string;
             tournament_id: string;
             points_earned: number | null;
-          }>,
-        };
+            rank: number;
+          }>((from, to) =>
+            admin
+              .from("tournament_results")
+              .select("player_id, tournament_id, points_earned, rank, tournaments!inner(store_id)")
+              .eq("tournaments.store_id", storeId)
+              .order("id")
+              .range(from, to),
+          )
+        ).filter((r) => tournamentMap.has(r.tournament_id))
+      : [];
 
     // Build per-player list of tournament dates (all-time, for inactivity calc)
     let playerDatesAll = new Map<string, string[]>();
@@ -313,7 +366,6 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
       const players = new Set<string>();
       let newPlayers = 0;
       let returningPlayers = 0;
-      let totalEntries = 0;
       for (const [pid, dates] of playerDatesAll.entries()) {
         const has = dates.some((d) => {
           const dt = new Date(d + "T12:00:00");
@@ -327,33 +379,17 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
           else returningPlayers++;
         }
       }
-      const tournamentIdsThisWeek = new Set<string>();
-      for (const r of resultsInGame) {
-        const t = tournamentMap.get(r.tournament_id);
-        if (!t) continue;
-        const dt = new Date(t.tournament_date + "T12:00:00");
-        if (dt >= w.start && dt <= w.end) {
-          totalEntries++;
-          tournamentIdsThisWeek.add(r.tournament_id);
-        }
-      }
       return {
-        week_start: w.start.toISOString().split("T")[0],
+        week_start: toLocalDateStr(w.start),
         players: players.size,
         new_players: newPlayers,
         returning_players: returningPlayers,
         churned_players: -churnedCountByWeekIndex[wIdx],
-        total_entries: totalEntries,
-        // "players" es el total ÚNICO de la semana, no de un torneo — si una
-        // tienda corre 2+ torneos la misma semana, este número deduplica
-        // entre ellos. tournament_count deja eso visible en el tooltip.
-        tournament_count: tournamentIdsThisWeek.size,
       };
     });
 
     let totalAttendance = 0;
-    let totalPoints = 0;
-    const tournamentIdsInRange = new Set<string>();
+    const playersByTournament = new Map<string, number>();
     const pointsByPlayerInRange = new Map<string, number>();
     for (const r of resultsInGame) {
       const t = tournamentMap.get(r.tournament_id);
@@ -361,8 +397,10 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
       const dt = new Date(t.tournament_date + "T12:00:00");
       if (dt >= rangeStart && dt <= rangeEnd) {
         totalAttendance++;
-        totalPoints += r.points_earned ?? 0;
-        tournamentIdsInRange.add(r.tournament_id);
+        playersByTournament.set(
+          r.tournament_id,
+          (playersByTournament.get(r.tournament_id) ?? 0) + 1,
+        );
         pointsByPlayerInRange.set(
           r.player_id,
           (pointsByPlayerInRange.get(r.player_id) ?? 0) + (r.points_earned ?? 0),
@@ -372,9 +410,39 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
     // Promedio de jugadores por torneo: asistencia total entre torneos con al
     // menos un resultado en el rango — un torneo sin resultados aún no cuenta.
     const avgPlayersPerTournament =
-      tournamentIdsInRange.size > 0 ? totalAttendance / tournamentIdsInRange.size : 0;
-    // Puntos por jugador en tienda: puntos totales entre jugadores únicos del rango.
-    const avgPointsPerPlayer = playersInRange.size > 0 ? totalPoints / playersInRange.size : 0;
+      playersByTournament.size > 0 ? totalAttendance / playersByTournament.size : 0;
+
+    // Asistencia por torneo (una barra por evento) y promedio móvil de los últimos 4 torneos
+    // incluido ese: las semanas sin torneo no aparecen como caídas.
+    const events = Array.from(playersByTournament, ([id, players]) => {
+      const t = tournamentMap.get(id)!;
+      return {
+        tournament_id: id,
+        date: t.tournament_date,
+        game_name: gameNameMap.get(t.game_id) ?? "—",
+        players,
+        avg4: 0,
+      };
+    }).sort(
+      (a, b) => a.date.localeCompare(b.date) || a.tournament_id.localeCompare(b.tournament_id),
+    );
+    events.forEach((e, i) => {
+      const window = events.slice(Math.max(0, i - 3), i + 1);
+      e.avg4 =
+        Math.round((window.reduce((sum, w) => sum + w.players, 0) / window.length) * 10) / 10;
+    });
+
+    // Mejor lugar de cada jugador en el rango, con el tamaño de ese torneo ("2.º de 24"):
+    // un lugar sin el tamaño del torneo no dice nada. Empate de lugar: gana el torneo más grande.
+    const bestByPlayer = new Map<string, { rank: number; field: number }>();
+    for (const r of resultsInGame) {
+      const field = playersByTournament.get(r.tournament_id); // solo torneos del rango
+      if (!field || !r.rank) continue;
+      const b = bestByPlayer.get(r.player_id);
+      if (!b || r.rank < b.rank || (r.rank === b.rank && field > b.field)) {
+        bestByPlayer.set(r.player_id, { rank: r.rank, field });
+      }
+    }
 
     // ---------- 4. Estado de cada jugador (a fecha de hoy, no depende del rango) ----------
     const classification = Array.from(playerDatesAll.entries())
@@ -391,6 +459,9 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
           points: Math.round(pointsByPlayerInRange.get(pid) ?? 0),
           status,
           missed_tournaments: missed,
+          best_rank: bestByPlayer.get(pid)?.rank ?? null,
+          best_field: bestByPlayer.get(pid)?.field ?? null,
+          reactivated: cameBack(dates, storeDates),
           last_visit: lastVisit,
           days_since: Math.floor(
             (today.getTime() - new Date(lastVisit + "T12:00:00").getTime()) / 86_400_000,
@@ -410,14 +481,22 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
       store_id: storeId,
       league_id: data.league_id ?? null,
       available_leagues: activeLeagues ?? [],
+      // toLocalDateStr y no toISOString: 23:59 local en UTC ya es el día siguiente.
       range: {
-        start: rangeStart.toISOString().split("T")[0],
-        end: rangeEnd.toISOString().split("T")[0],
+        start: toLocalDateStr(rangeStart),
+        end: toLocalDateStr(rangeEnd),
       },
+      pending_review: pendingReview,
       total_players: playersInRange.size,
       total_attendance: totalAttendance,
       avg_players_per_tournament: Math.round(avgPlayersPerTournament * 10) / 10,
-      avg_points_per_player: Math.round(avgPointsPerPlayer * 10) / 10,
+      events,
+      return_cohorts: returnCohorts(
+        Array.from(playerDatesAll.values()),
+        storeDates,
+        toLocalDateStr(rangeStart),
+        toLocalDateStr(rangeEnd),
+      ),
       game_breakdown: gameBreakdown,
       attendance_trend: attendanceTrend,
       category_summary: categorySummary,
@@ -430,21 +509,51 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
 // para quien no jugó aquí, así no sirve para averiguar quién está registrado.
 export const getOrganizerPlayerDetail = createServerFn({ method: "POST" })
   .middleware([requireNexusOrganizer])
-  .inputValidator((d: { player_id: string }) => z.object({ player_id: z.string().uuid() }).parse(d))
+  .inputValidator((d: { player_id: string; league_id?: string | null }) =>
+    z
+      .object({ player_id: z.string().uuid(), league_id: z.string().uuid().nullable().optional() })
+      .parse(d),
+  )
   .handler(async ({ data, context }) => {
     const { admin, player } = context;
-    if (!player.home_store_id) throw new Error("Tu cuenta no tiene una tienda asignada");
+    const storeId = player.home_store_id;
+    if (!storeId) throw new Error("Tu cuenta no tiene una tienda asignada");
 
-    const { data: rows, error } = await admin
+    // Mismo alcance que la lista de Jugadores: Circuito Nacional o una liga (sus vínculos).
+    let scopeLabel = "Circuito Nacional";
+    let leagueIds: string[] | null = null;
+    if (data.league_id) {
+      const { data: league, error: le } = await admin
+        .from("store_leagues")
+        .select("name")
+        .eq("id", data.league_id)
+        .eq("store_id", storeId)
+        .maybeSingle();
+      if (le) failDb(le);
+      if (!league) throw new Error("Esta liga no es de tu tienda");
+      scopeLabel = league.name;
+      const { data: links, error: lke } = await admin
+        .from("store_league_tournaments")
+        .select("tournament_id")
+        .eq("league_id", data.league_id);
+      if (lke) failDb(lke);
+      leagueIds = (links ?? []).map((l) => l.tournament_id);
+    }
+
+    let q = admin
       .from("tournament_results")
       .select(
-        "rank, points_earned, tournaments!inner(id, tournament_date, store_id, status, games(name))",
+        "rank, points_earned, tournaments!inner(id, tournament_date, store_id, status, rejection_reason, league_id, games(name))",
       )
       .eq("player_id", data.player_id)
-      .eq("tournaments.store_id", player.home_store_id)
-      .in("tournaments.status", ["APPROVED", "PUBLISHED"]);
+      .eq("tournaments.store_id", storeId);
+    q = leagueIds
+      ? q.in("tournament_id", leagueIds).in("tournaments.status", [...LEAGUE_COUNTED_STATUSES])
+      : q.is("tournaments.league_id", null).in("tournaments.status", ["APPROVED", "PUBLISHED"]);
+    const { data: rawRows, error } = await q;
     if (error) failDb(error);
-    if (!rows?.length) throw new Error("Este jugador no ha jugado en tu tienda");
+    const rows = (rawRows ?? []).filter((r) => !leagueIds || countsForLeague(r.tournaments));
+    if (!rows.length) throw new Error(`Este jugador no tiene torneos en ${scopeLabel}`);
 
     const { data: target, error: targetError } = await admin
       .from("players")
@@ -453,18 +562,35 @@ export const getOrganizerPlayerDetail = createServerFn({ method: "POST" })
       .single();
     if (targetError) failDb(targetError);
 
+    // Tamaño de cada torneo: un lugar solo se entiende junto al número de jugadores.
+    const ids = rows.map((r) => r.tournaments.id);
+    const entries = await selectAllPages<{ tournament_id: string }>((from, to) =>
+      admin
+        .from("tournament_results")
+        .select("tournament_id")
+        .in("tournament_id", ids)
+        .order("id")
+        .range(from, to),
+    );
+    const fieldSize = new Map<string, number>();
+    for (const e of entries ?? []) {
+      fieldSize.set(e.tournament_id, (fieldSize.get(e.tournament_id) ?? 0) + 1);
+    }
+
     const tournaments = rows
       .map((r) => ({
         id: r.tournaments.id,
         date: r.tournaments.tournament_date,
         game: r.tournaments.games?.name ?? "—",
         rank: r.rank,
+        field_size: fieldSize.get(r.tournaments.id) ?? 0,
         points: Math.round(r.points_earned ?? 0),
       }))
       .sort((a, b) => b.date.localeCompare(a.date));
 
     return {
       geek_tag: target.geek_tag,
+      scope_label: scopeLabel,
       total_points: tournaments.reduce((sum, t) => sum + t.points, 0),
       last_visit: tournaments[0].date,
       tournaments,
@@ -472,3 +598,129 @@ export const getOrganizerPlayerDetail = createServerFn({ method: "POST" })
   });
 
 // ---------- Historial de Torneos (organizer scoped) ----------
+
+// ---------- Circuito y ligas lado a lado ----------
+// Un torneo puede contar para el circuito y para una o más ligas: cada fila es un alcance
+// independiente y las filas NO se suman. Mismas reglas que getStoreAnalytics: circuito =
+// league_id null y aprobado/publicado; liga = vinculado en store_league_tournaments y
+// countsForLeague. Sin invitados aún separados (ver plan de estadísticas).
+export const getScopeSummary = createServerFn({ method: "POST" })
+  .middleware([requireNexusOrganizer])
+  .inputValidator((d: { date_from: string; date_to: string; game_id?: string | null }) =>
+    z
+      .object({
+        date_from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        date_to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        game_id: z.string().uuid().nullable().optional(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { admin, player } = context;
+    const storeId = player.home_store_id;
+    if (!storeId) throw new Error("Tu cuenta no tiene una tienda asignada");
+
+    const { data: leagues, error: le } = await admin
+      .from("store_leagues")
+      .select("id, name")
+      .eq("store_id", storeId)
+      .eq("status", "active")
+      .order("name");
+    if (le) failDb(le);
+
+    let tq = admin
+      .from("tournaments")
+      .select("id, tournament_date, status, rejection_reason, league_id")
+      .eq("store_id", storeId)
+      .in("status", [...LEAGUE_COUNTED_STATUSES]);
+    if (data.game_id) tq = tq.eq("game_id", data.game_id);
+    const { data: tournaments, error: te } = await tq;
+    if (te) failDb(te);
+    const byId = new Map((tournaments ?? []).map((t) => [t.id, t]));
+
+    const leagueIds = (leagues ?? []).map((l) => l.id);
+    const { data: links, error: lke } = leagueIds.length
+      ? await admin
+          .from("store_league_tournaments")
+          .select("league_id, tournament_id")
+          .in("league_id", leagueIds)
+      : { data: [], error: null };
+    if (lke) failDb(lke);
+
+    const results = byId.size
+      ? (
+          await selectAllPages<{ player_id: string; tournament_id: string }>((from, to) =>
+            admin
+              .from("tournament_results")
+              .select("player_id, tournament_id, tournaments!inner(store_id)")
+              .eq("tournaments.store_id", storeId)
+              .order("id")
+              .range(from, to),
+          )
+        ).filter((r) => byId.has(r.tournament_id))
+      : [];
+
+    const circuitIds = new Set(
+      (tournaments ?? [])
+        .filter(
+          (t) => t.league_id === null && (t.status === "APPROVED" || t.status === "PUBLISHED"),
+        )
+        .map((t) => t.id),
+    );
+
+    const summarize = (scopeIds: Set<string>) => {
+      const inRange = (id: string) => {
+        const d = byId.get(id)?.tournament_date ?? "";
+        return d >= data.date_from && d <= data.date_to;
+      };
+      const firstVisit = new Map<string, string>();
+      const perEvent = new Map<string, number>();
+      const players = new Set<string>();
+      for (const r of results ?? []) {
+        if (!scopeIds.has(r.tournament_id)) continue;
+        const date = byId.get(r.tournament_id)!.tournament_date;
+        const prev = firstVisit.get(r.player_id);
+        if (!prev || date < prev) firstVisit.set(r.player_id, date);
+        if (!inRange(r.tournament_id)) continue;
+        perEvent.set(r.tournament_id, (perEvent.get(r.tournament_id) ?? 0) + 1);
+        players.add(r.player_id);
+      }
+      const sizes = [...perEvent.values()].sort((a, b) => a - b);
+      const mid = Math.floor(sizes.length / 2);
+      const median = !sizes.length
+        ? 0
+        : sizes.length % 2
+          ? sizes[mid]
+          : Math.round(((sizes[mid - 1] + sizes[mid]) / 2) * 10) / 10;
+      const newPlayers = [...players].filter((p) => {
+        const f = firstVisit.get(p)!;
+        return f >= data.date_from && f <= data.date_to;
+      }).length;
+      const eventIds = [...perEvent.keys()];
+      return {
+        events: eventIds.length,
+        median_players: median,
+        unique_players: players.size,
+        new_players: newPlayers,
+        also_circuit: eventIds.filter((id) => circuitIds.has(id)).length,
+      };
+    };
+
+    return {
+      scopes: [
+        { id: null, name: "Circuito Nacional", ...summarize(circuitIds) },
+        ...(leagues ?? []).map((l) => {
+          const scopeIds = new Set(
+            (links ?? [])
+              .filter((k) => k.league_id === l.id)
+              .map((k) => k.tournament_id)
+              .filter((id) => {
+                const t = byId.get(id);
+                return !!t && countsForLeague(t);
+              }),
+          );
+          return { id: l.id, name: l.name, ...summarize(scopeIds) };
+        }),
+      ],
+    };
+  });
