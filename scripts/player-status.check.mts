@@ -1,6 +1,12 @@
 // Run: npx tsx scripts/player-status.check.mts
 import assert from "node:assert/strict";
-import { cameBack, lostDate, playerStatus, statusAcrossStores } from "../src/lib/player-status.ts";
+import {
+  cameBack,
+  lostDate,
+  playerStatus,
+  returnCohorts,
+  statusAcrossStores,
+} from "../src/lib/player-status.ts";
 
 const TODAY = "2026-11-05";
 const status = (player: string[], store: string[]) => playerStatus(player, store, TODAY);
@@ -114,5 +120,23 @@ assert.equal(
   false,
   "ya volvió antes",
 );
+
+// Regreso de primerizos: siguientes 4 torneos de la tienda.
+const cohorts = returnCohorts(
+  [
+    ["2026-09-17", "2026-10-08"], // volvió en su 3.er torneo siguiente
+    ["2026-09-24"], // nunca volvió, ventana cerrada
+    ["2026-09-24", "2026-10-29"], // volvió tarde (5.º torneo): no cuenta
+    ["2026-10-22"], // solo 2 torneos después: en espera
+    ["2026-08-01", "2026-09-17"], // primera visita fuera del rango
+  ],
+  weekly,
+  "2026-09-01",
+  "2026-11-05",
+);
+assert.deepEqual(cohorts, [
+  { month: "2026-09", first_timers: 3, closed: 3, returned: 1, pending: 0 },
+  { month: "2026-10", first_timers: 1, closed: 0, returned: 0, pending: 1 },
+]);
 
 console.log("player-status: ok");

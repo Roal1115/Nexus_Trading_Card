@@ -8,6 +8,7 @@ import {
   PLAYER_STATUS_HELP,
   PLAYER_STATUS_LABELS,
   PLAYER_STATUSES,
+  RETURN_WINDOW,
 } from "@/lib/player-status";
 import {
   ComposedChart,
@@ -112,6 +113,78 @@ function AttendanceByEvent({ events }: { events: AnalyticsResult["events"] }) {
               />
             </ComposedChart>
           </ResponsiveContainer>
+        </div>
+      )}
+    </section>
+  );
+}
+
+const monthLabel = (ym: string) =>
+  new Date(`${ym}-15T12:00:00`).toLocaleDateString("es-MX", { month: "short", year: "numeric" });
+
+// Una tabla y no una gráfica: pocas filas, y cada porcentaje necesita su número de jugadores.
+function ReturnTable({ cohorts }: { cohorts: AnalyticsResult["return_cohorts"] }) {
+  return (
+    <section className={SECTION}>
+      <h2 className="text-xl font-semibold">¿Vuelven los que vienen por primera vez?</h2>
+      <p className="mt-1 text-sm text-foreground-secondary">
+        Volvió = jugó en alguno de los siguientes {RETURN_WINDOW} torneos de la tienda. El
+        porcentaje solo cuenta a quienes ya tuvieron esos {RETURN_WINDOW} torneos; los demás están
+        en espera.
+      </p>
+      {cohorts.length === 0 ? (
+        <p className="mt-4 text-sm text-foreground-secondary">
+          No hubo jugadores nuevos en este periodo.
+        </p>
+      ) : (
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="border-y border-border text-left text-foreground-secondary">
+              <tr>
+                <th scope="col" className="px-3 py-2 font-medium">
+                  Primera visita
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  Nuevos
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  Volvieron
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  En espera
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {cohorts.map((c) => (
+                <tr key={c.month}>
+                  <th scope="row" className="px-3 py-2 text-left font-medium capitalize">
+                    {monthLabel(c.month)}
+                  </th>
+                  <td className="px-3 py-2 text-right font-mono-stat tabular-nums">
+                    {c.first_timers}
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono-stat tabular-nums">
+                    {c.closed > 0 ? (
+                      <>
+                        <span className="font-semibold text-foreground">
+                          {Math.round((c.returned / c.closed) * 100)}%
+                        </span>{" "}
+                        <span className="text-foreground-secondary">
+                          ({c.returned} de {c.closed})
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-foreground-secondary">—</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono-stat tabular-nums text-foreground-secondary">
+                    {c.pending}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </section>
@@ -487,6 +560,9 @@ function OrganizerAnalytics() {
           </BarChart>
         </ResponsiveContainer>
       </div>
+
+      {/* ¿Vuelven los que vienen por primera vez? */}
+      <ReturnTable cohorts={data.return_cohorts} />
 
       {/* Visitas a la página pública de la tienda */}
       <StorePageViewsCard />

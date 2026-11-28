@@ -11,6 +11,7 @@ import {
   cameBack,
   lostDate,
   playerStatus,
+  returnCohorts,
   type PlayerStatus,
 } from "./player-status";
 import { countsForLeague, LEAGUE_COUNTED_STATUSES } from "./league-assignment";
@@ -484,6 +485,12 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
       total_attendance: totalAttendance,
       avg_players_per_tournament: Math.round(avgPlayersPerTournament * 10) / 10,
       events,
+      return_cohorts: returnCohorts(
+        Array.from(playerDatesAll.values()),
+        storeDates,
+        toLocalDateStr(rangeStart),
+        toLocalDateStr(rangeEnd),
+      ),
       game_breakdown: gameBreakdown,
       attendance_trend: attendanceTrend,
       category_summary: categorySummary,
