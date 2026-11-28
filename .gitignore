@@ -43,3 +43,6 @@ supabase/.temp/
 
 # impeccable: el launcher descarga su binario la primera vez; no se versiona (20 MB por copia)
 **/impeccable/scripts/bin/
+
+# Skill /brag: 16 MB de audio; se reinstala con `npx skills add https://github.com/latent-spaces/brag --skill brag` (versión en skills-lock.json)
+.claude/skills/brag/
