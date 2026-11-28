@@ -103,6 +103,7 @@ function OrganizerPlayersPage() {
         summary={data.category_summary}
         busy={loading}
         linkTo="/organizer/players/$playerId"
+        linkSearch={selectedLeagueId ? { liga: selectedLeagueId } : undefined}
         filters={
           <>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

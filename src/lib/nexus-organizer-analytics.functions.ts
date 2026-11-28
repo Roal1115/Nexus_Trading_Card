@@ -6,7 +6,13 @@ import { todayInMexicoStr, mondayOfWeek, toLocalDateStr } from "./utils";
 import type { TablesInsert } from "./database.types";
 import type { TournamentStatus } from "./nexus-admin-shared";
 
-import { PLAYER_STATUSES, lostDate, playerStatus, type PlayerStatus } from "./player-status";
+import {
+  PLAYER_STATUSES,
+  cameBack,
+  lostDate,
+  playerStatus,
+  type PlayerStatus,
+} from "./player-status";
 import { countsForLeague, LEAGUE_COUNTED_STATUSES } from "./league-assignment";
 
 function getWeekRanges(start: Date, end: Date): Array<{ start: Date; end: Date }> {
@@ -222,13 +228,14 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
     const { data: allResults } = tournamentIds.length
       ? await admin
           .from("tournament_results")
-          .select("player_id, tournament_id, points_earned")
+          .select("player_id, tournament_id, points_earned, rank")
           .in("tournament_id", tournamentIds)
       : {
           data: [] as Array<{
             player_id: string;
             tournament_id: string;
             points_earned: number | null;
+            rank: number;
           }>,
         };
 
@@ -418,6 +425,18 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
         Math.round((window.reduce((sum, w) => sum + w.players, 0) / window.length) * 10) / 10;
     });
 
+    // Mejor lugar de cada jugador en el rango, con el tamaño de ese torneo ("2.º de 24"):
+    // un lugar sin el tamaño del torneo no dice nada. Empate de lugar: gana el torneo más grande.
+    const bestByPlayer = new Map<string, { rank: number; field: number }>();
+    for (const r of resultsInGame) {
+      const field = playersByTournament.get(r.tournament_id); // solo torneos del rango
+      if (!field || !r.rank) continue;
+      const b = bestByPlayer.get(r.player_id);
+      if (!b || r.rank < b.rank || (r.rank === b.rank && field > b.field)) {
+        bestByPlayer.set(r.player_id, { rank: r.rank, field });
+      }
+    }
+
     // ---------- 4. Estado de cada jugador (a fecha de hoy, no depende del rango) ----------
     const classification = Array.from(playerDatesAll.entries())
       .map(([pid, dates]) => {
@@ -433,6 +452,9 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
           points: Math.round(pointsByPlayerInRange.get(pid) ?? 0),
           status,
           missed_tournaments: missed,
+          best_rank: bestByPlayer.get(pid)?.rank ?? null,
+          best_field: bestByPlayer.get(pid)?.field ?? null,
+          reactivated: cameBack(dates, storeDates),
           last_visit: lastVisit,
           days_since: Math.floor(
             (today.getTime() - new Date(lastVisit + "T12:00:00").getTime()) / 86_400_000,
@@ -474,21 +496,51 @@ export const getStoreAnalytics = createServerFn({ method: "POST" })
 // para quien no jugó aquí, así no sirve para averiguar quién está registrado.
 export const getOrganizerPlayerDetail = createServerFn({ method: "POST" })
   .middleware([requireNexusOrganizer])
-  .inputValidator((d: { player_id: string }) => z.object({ player_id: z.string().uuid() }).parse(d))
+  .inputValidator((d: { player_id: string; league_id?: string | null }) =>
+    z
+      .object({ player_id: z.string().uuid(), league_id: z.string().uuid().nullable().optional() })
+      .parse(d),
+  )
   .handler(async ({ data, context }) => {
     const { admin, player } = context;
-    if (!player.home_store_id) throw new Error("Tu cuenta no tiene una tienda asignada");
+    const storeId = player.home_store_id;
+    if (!storeId) throw new Error("Tu cuenta no tiene una tienda asignada");
 
-    const { data: rows, error } = await admin
+    // Mismo alcance que la lista de Jugadores: Circuito Nacional o una liga (sus vínculos).
+    let scopeLabel = "Circuito Nacional";
+    let leagueIds: string[] | null = null;
+    if (data.league_id) {
+      const { data: league, error: le } = await admin
+        .from("store_leagues")
+        .select("name")
+        .eq("id", data.league_id)
+        .eq("store_id", storeId)
+        .maybeSingle();
+      if (le) failDb(le);
+      if (!league) throw new Error("Esta liga no es de tu tienda");
+      scopeLabel = league.name;
+      const { data: links, error: lke } = await admin
+        .from("store_league_tournaments")
+        .select("tournament_id")
+        .eq("league_id", data.league_id);
+      if (lke) failDb(lke);
+      leagueIds = (links ?? []).map((l) => l.tournament_id);
+    }
+
+    let q = admin
       .from("tournament_results")
       .select(
-        "rank, points_earned, tournaments!inner(id, tournament_date, store_id, status, games(name))",
+        "rank, points_earned, tournaments!inner(id, tournament_date, store_id, status, rejection_reason, league_id, games(name))",
       )
       .eq("player_id", data.player_id)
-      .eq("tournaments.store_id", player.home_store_id)
-      .in("tournaments.status", ["APPROVED", "PUBLISHED"]);
+      .eq("tournaments.store_id", storeId);
+    q = leagueIds
+      ? q.in("tournament_id", leagueIds).in("tournaments.status", [...LEAGUE_COUNTED_STATUSES])
+      : q.is("tournaments.league_id", null).in("tournaments.status", ["APPROVED", "PUBLISHED"]);
+    const { data: rawRows, error } = await q;
     if (error) failDb(error);
-    if (!rows?.length) throw new Error("Este jugador no ha jugado en tu tienda");
+    const rows = (rawRows ?? []).filter((r) => !leagueIds || countsForLeague(r.tournaments));
+    if (!rows.length) throw new Error(`Este jugador no tiene torneos en ${scopeLabel}`);
 
     const { data: target, error: targetError } = await admin
       .from("players")
@@ -497,18 +549,32 @@ export const getOrganizerPlayerDetail = createServerFn({ method: "POST" })
       .single();
     if (targetError) failDb(targetError);
 
+    // Tamaño de cada torneo: un lugar solo se entiende junto al número de jugadores.
+    const ids = rows.map((r) => r.tournaments.id);
+    const { data: entries, error: ee } = await admin
+      .from("tournament_results")
+      .select("tournament_id")
+      .in("tournament_id", ids);
+    if (ee) failDb(ee);
+    const fieldSize = new Map<string, number>();
+    for (const e of entries ?? []) {
+      fieldSize.set(e.tournament_id, (fieldSize.get(e.tournament_id) ?? 0) + 1);
+    }
+
     const tournaments = rows
       .map((r) => ({
         id: r.tournaments.id,
         date: r.tournaments.tournament_date,
         game: r.tournaments.games?.name ?? "—",
         rank: r.rank,
+        field_size: fieldSize.get(r.tournaments.id) ?? 0,
         points: Math.round(r.points_earned ?? 0),
       }))
       .sort((a, b) => b.date.localeCompare(a.date));
 
     return {
       geek_tag: target.geek_tag,
+      scope_label: scopeLabel,
       total_points: tournaments.reduce((sum, t) => sum + t.points, 0),
       last_visit: tournaments[0].date,
       tournaments,

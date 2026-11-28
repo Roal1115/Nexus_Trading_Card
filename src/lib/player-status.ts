@@ -23,6 +23,15 @@ export function lostDate(
   return missed[MISSED_TO_RECOVER - 1] ?? null;
 }
 
+// "Reactivado": su última visita llegó después de faltar a 3+ torneos de la tienda, es decir,
+// ya era "por recuperar" y volvió. Misma cifra que playerStatus para no contradecirse.
+export function cameBack(playerDates: string[], storeDates: string[]): boolean {
+  const visits = [...new Set(playerDates)].sort();
+  if (visits.length < 2) return false;
+  const [prev, last] = visits.slice(-2);
+  return storeDates.filter((d) => d > prev && d < last).length >= MISSED_TO_RECOVER;
+}
+
 export const PLAYER_STATUS_LABELS: Record<PlayerStatus, string> = {
   frecuente: "Frecuente",
   ocasional: "Ocasional",
