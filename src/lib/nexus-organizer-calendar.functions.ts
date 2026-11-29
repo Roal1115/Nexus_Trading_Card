@@ -49,7 +49,7 @@ async function buildOrganizerWeek(admin: any, storeId: string | null, weekStart?
   const { data: leagueSchedules, error: lse } = await admin
     .from("store_league_schedules")
     .select(
-      "id, league_id, game_id, day_of_week, start_time, shares_national_slot, national_schedule_id, created_at, store_leagues(name, status)",
+      "id, store_id, league_id, game_id, day_of_week, start_time, shares_national_slot, national_schedule_id, created_at, store_leagues(name, status)",
     )
     .eq("store_id", storeId);
   if (lse) failDb(lse);
