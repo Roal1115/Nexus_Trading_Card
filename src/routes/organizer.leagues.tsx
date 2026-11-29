@@ -307,7 +307,46 @@ function OrganizerLeaguesPage() {
               </div>
             ) : (
               <div className="border border-border bg-card overflow-hidden rounded-xl">
-                <div className="overflow-x-auto">
+                {/* En celular, seis columnas no caben: una ficha por liga. */}
+                <ul className="divide-y divide-white/5 sm:hidden">
+                  {activeLeagues.map((l) => (
+                    <li key={l.id} className="space-y-2 p-4 text-sm">
+                      <Link
+                        to="/organizer/leagues/$leagueId"
+                        params={{ leagueId: l.id }}
+                        className="flex items-center gap-2 font-semibold text-foreground hover:text-primary"
+                      >
+                        <Trophy size={14} className="text-primary" />
+                        {l.name}
+                      </Link>
+                      <Badge variant="outline" className="border-primary/40 text-primary">
+                        {l.game_name ?? "—"}
+                      </Badge>
+                      <p className="text-foreground-secondary">
+                        {l.start_date} — {l.end_date} · {l.store_league_tournaments.length} torneos
+                        · {l.store_league_prizes.length} premios
+                      </p>
+                      <div className="flex gap-2 pt-1">
+                        <Link
+                          to="/organizer/leagues/$leagueId"
+                          params={{ leagueId: l.id }}
+                          className="inline-flex items-center gap-1 rounded-md border border-white/20 px-3 py-1.5 text-xs font-semibold text-foreground-secondary transition hover:bg-white/5"
+                        >
+                          <Settings size={12} />
+                          Configurar
+                        </Link>
+                        <button
+                          onClick={() => handleArchive(l.id)}
+                          className="inline-flex items-center gap-1 rounded-md border border-destructive/50 px-3 py-1.5 text-xs font-semibold text-destructive transition hover:bg-destructive/10"
+                        >
+                          <Archive size={12} />
+                          Archivar
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                <div className="hidden overflow-x-auto sm:block">
                   <table className="w-full text-sm">
                     <thead className="bg-white/5 text-left text-sm font-medium text-foreground-secondary">
                       <tr>

@@ -146,16 +146,16 @@ function ReturnTable({ cohorts }: { cohorts: AnalyticsResult["return_cohorts"] }
           <table className="w-full text-sm">
             <thead className="border-y border-border text-left text-foreground-secondary">
               <tr>
-                <th scope="col" className="px-3 py-2 font-medium">
+                <th scope="col" className="px-2 py-2 sm:px-3 font-medium">
                   Primera visita
                 </th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">
+                <th scope="col" className="px-2 py-2 sm:px-3 text-right font-medium">
                   Nuevos
                 </th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">
+                <th scope="col" className="px-2 py-2 sm:px-3 text-right font-medium">
                   Volvieron
                 </th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">
+                <th scope="col" className="px-2 py-2 sm:px-3 text-right font-medium">
                   En espera
                 </th>
               </tr>
@@ -163,27 +163,27 @@ function ReturnTable({ cohorts }: { cohorts: AnalyticsResult["return_cohorts"] }
             <tbody className="divide-y divide-border">
               {cohorts.map((c) => (
                 <tr key={c.month}>
-                  <th scope="row" className="px-3 py-2 text-left font-medium capitalize">
+                  <th scope="row" className="px-2 py-2 sm:px-3 text-left font-medium capitalize">
                     {monthLabel(c.month)}
                   </th>
-                  <td className="px-3 py-2 text-right font-mono-stat tabular-nums">
+                  <td className="px-2 py-2 sm:px-3 text-right font-mono-stat tabular-nums">
                     {c.first_timers}
                   </td>
-                  <td className="px-3 py-2 text-right font-mono-stat tabular-nums">
+                  <td className="px-2 py-2 sm:px-3 text-right font-mono-stat tabular-nums">
                     {c.closed > 0 ? (
                       <>
                         <span className="font-semibold text-foreground">
                           {Math.round((c.returned / c.closed) * 100)}%
-                        </span>{" "}
-                        <span className="text-foreground-secondary">
-                          ({c.returned} de {c.closed})
+                        </span>
+                        <span className="block whitespace-nowrap text-xs text-foreground-secondary">
+                          {c.returned} de {c.closed}
                         </span>
                       </>
                     ) : (
                       <span className="text-foreground-secondary">—</span>
                     )}
                   </td>
-                  <td className="px-3 py-2 text-right font-mono-stat tabular-nums text-foreground-secondary">
+                  <td className="px-2 py-2 sm:px-3 text-right font-mono-stat tabular-nums text-foreground-secondary">
                     {c.pending}
                   </td>
                 </tr>
@@ -195,6 +195,18 @@ function ReturnTable({ cohorts }: { cohorts: AnalyticsResult["return_cohorts"] }
     </section>
   );
 }
+
+type Scope = Awaited<ReturnType<typeof getScopeSummary>>["scopes"][number];
+const SCOPE_COLS: [string, (sc: Scope) => string | number][] = [
+  ["Torneos", (sc) => sc.events],
+  ["Jugadores por torneo (mediana)", (sc) => (sc.events ? sc.median_players : "—")],
+  ["Jugadores únicos", (sc) => sc.unique_players],
+  ["Nuevos", (sc) => sc.new_players],
+  [
+    "También del circuito",
+    (sc) => (sc.id === null || !sc.events ? "—" : `${sc.also_circuit} de ${sc.events}`),
+  ],
+];
 
 function ScopeTable({ from, to, gameId }: { from: string; to: string; gameId: string | null }) {
   const fetchSummary = useServerFn(getScopeSummary);
@@ -218,54 +230,54 @@ function ScopeTable({ from, to, gameId }: { from: string; to: string; gameId: st
       ) : isPending ? (
         <SkeletonBlock className="mt-4 h-24 w-full rounded-md" />
       ) : (
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="border-y border-border text-left text-foreground-secondary">
-              <tr>
-                <th scope="col" className="px-3 py-2 font-medium">
-                  Alcance
-                </th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">
-                  Torneos
-                </th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">
-                  Jugadores por torneo (mediana)
-                </th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">
-                  Jugadores únicos
-                </th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">
-                  Nuevos
-                </th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">
-                  También del circuito
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {data.scopes.map((sc) => (
-                <tr key={sc.id ?? "circuito"}>
-                  <th scope="row" className="px-3 py-2 text-left font-medium">
-                    {sc.name}
+        <>
+          {/* En celular, seis columnas no caben: una ficha por alcance. */}
+          <ul className="mt-4 divide-y divide-border border-y border-border sm:hidden">
+            {data.scopes.map((sc) => (
+              <li key={sc.id ?? "circuito"} className="py-3">
+                <p className="font-medium">{sc.name}</p>
+                <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                  {SCOPE_COLS.map(([label, value]) => (
+                    <div key={label}>
+                      <dt className="text-foreground-secondary">{label}</dt>
+                      <dd className="font-mono-stat tabular-nums">{value(sc)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-4 hidden overflow-x-auto sm:block">
+            <table className="w-full text-sm">
+              <thead className="border-y border-border text-left text-foreground-secondary">
+                <tr>
+                  <th scope="col" className="px-3 py-2 font-medium">
+                    Alcance
                   </th>
-                  <td className="px-3 py-2 text-right font-mono-stat tabular-nums">{sc.events}</td>
-                  <td className="px-3 py-2 text-right font-mono-stat tabular-nums">
-                    {sc.events ? sc.median_players : "—"}
-                  </td>
-                  <td className="px-3 py-2 text-right font-mono-stat tabular-nums">
-                    {sc.unique_players}
-                  </td>
-                  <td className="px-3 py-2 text-right font-mono-stat tabular-nums">
-                    {sc.new_players}
-                  </td>
-                  <td className="px-3 py-2 text-right font-mono-stat tabular-nums text-foreground-secondary">
-                    {sc.id === null || !sc.events ? "—" : `${sc.also_circuit} de ${sc.events}`}
-                  </td>
+                  {SCOPE_COLS.map(([label]) => (
+                    <th key={label} scope="col" className="px-3 py-2 text-right font-medium">
+                      {label}
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {data.scopes.map((sc) => (
+                  <tr key={sc.id ?? "circuito"}>
+                    <th scope="row" className="px-3 py-2 text-left font-medium">
+                      {sc.name}
+                    </th>
+                    {SCOPE_COLS.map(([label, value]) => (
+                      <td key={label} className="px-3 py-2 text-right font-mono-stat tabular-nums">
+                        {value(sc)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </section>
   );

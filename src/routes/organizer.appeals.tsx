@@ -1,5 +1,5 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { CheckCircle2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -101,7 +101,7 @@ function CellView({ cell }: { cell: Cell }) {
   const art = cell.leader?.card_image;
   const code = cell.leader?.card_image_id ?? cell.leader?.card_set_id;
   return (
-    <span className="flex min-w-0 items-start gap-2">
+    <span className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:gap-2">
       {art && (
         <img
           src={art}
@@ -126,7 +126,7 @@ function CellView({ cell }: { cell: Cell }) {
 }
 
 // Contorno de advertencia para la acción que cambia lo registrado (DESIGN.md); nunca un bloque sólido.
-const BTN_WARN = `inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md border border-warning/50 px-3 text-sm font-semibold text-warning transition hover:bg-warning/10 disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-9 ${FOCUS_RING}`;
+const BTN_WARN = `inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md border border-warning/50 bg-transparent px-3 text-sm font-semibold text-warning transition hover:bg-warning/10 disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-9 ${FOCUS_RING}`;
 
 function AppealCard({ appeal, onDone }: { appeal: AppealRow; onDone: (id: string) => void }) {
   const resolve = useServerFn(resolveAppeal);
@@ -204,7 +204,8 @@ function AppealCard({ appeal, onDone }: { appeal: AppealRow; onDone: (id: string
         </caption>
         <thead>
           <tr className="text-xs text-foreground-subtle">
-            <th scope="col" className="py-2 pr-3 font-medium">
+            {/* En celular el dato va en su propia fila (abajo), para que las dos versiones quepan lado a lado. */}
+            <th scope="col" className="sr-only py-2 pr-3 font-medium sm:not-sr-only">
               <span className="sr-only">Dato</span>
             </th>
             <th scope="col" className="px-3 py-2 font-medium">
@@ -221,27 +222,34 @@ function AppealCard({ appeal, onDone }: { appeal: AppealRow; onDone: (id: string
           {rows.map((r) => {
             const changed = r.original.key !== r.proposed.key;
             return (
-              <tr key={r.label} className="border-t border-border align-top">
-                <th
-                  scope="row"
-                  className="break-words py-2 pr-3 font-normal text-foreground-secondary"
-                >
-                  {r.label}
-                </th>
-                <td
-                  className={`break-words px-3 py-2 ${changed ? "text-foreground" : "text-foreground-subtle"}`}
-                >
-                  <CellView cell={r.original} />
-                </td>
-                <td
-                  className={`break-words px-3 py-2 ${changed ? "font-semibold text-foreground" : "text-foreground-subtle"}`}
-                >
-                  <CellView cell={r.proposed} />
-                  {changed && (
-                    <span className="mt-1 block text-xs font-semibold text-warning">Cambia</span>
-                  )}
-                </td>
-              </tr>
+              <Fragment key={r.label}>
+                <tr aria-hidden className="border-t border-border sm:hidden">
+                  <td colSpan={2} className="pt-2 text-foreground-secondary">
+                    {r.label}
+                  </td>
+                </tr>
+                <tr className="align-top sm:border-t sm:border-border">
+                  <th
+                    scope="row"
+                    className="sr-only break-words py-2 pr-3 font-normal text-foreground-secondary sm:not-sr-only"
+                  >
+                    {r.label}
+                  </th>
+                  <td
+                    className={`break-words px-3 py-2 ${changed ? "text-foreground" : "text-foreground-subtle"}`}
+                  >
+                    <CellView cell={r.original} />
+                  </td>
+                  <td
+                    className={`break-words px-3 py-2 ${changed ? "font-semibold text-foreground" : "text-foreground-subtle"}`}
+                  >
+                    <CellView cell={r.proposed} />
+                    {changed && (
+                      <span className="mt-1 block text-xs font-semibold text-warning">Cambia</span>
+                    )}
+                  </td>
+                </tr>
+              </Fragment>
             );
           })}
         </tbody>
