@@ -1,0 +1,35 @@
+<template>
+  <link rel="stylesheet" href="assets/beat.css" />
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+  </style>
+  <div id="root" data-composition-id="enviar" data-width="1080" data-height="1920">
+    <p id="enviar-c1" class="cap"><span class="w">Un</span><span class="w">toque</span><span class="w">y</span><span class="w">se</span><span class="w">va</span><span class="w">a</span><span class="w"><span class="hl">revisión</span>.</span></p>
+    <div class="win">
+      <img id="enviar-a" class="shot" src="assets/shots/06a-enviar.png" alt="" />
+      <img id="enviar-b" class="shot" src="assets/shots/06d-torneos-revision.png" alt="" />
+    </div>
+    <div id="enviar-mark" style="position:absolute;left:262px;top:1536px;width:154px;height:80px;border:6px solid #32d9ff;border-radius:999px;opacity:0"></div>
+    <div id="enviar-tap" class="tap"></div>
+  </div>
+  <script src="assets/beat.js"></script>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById("enviar-" + id);
+      const tl = gsap.timeline({ paused: true });
+      const N = window.NX;
+      const card = { e: N.ZOOM, cx: 585, cy: 1950 };
+      N.set(tl, [$("a"), $("b")], N.FULL);
+      tl.set($("b"), { opacity: 0 }, 0);
+      N.caption(tl, $("c1"), 0.15);
+      N.tap(tl, $("tap"), N.FULL, 725, 2151, 1.1);
+      N.swap(tl, $("a"), $("b"), 1.5);
+      N.move(tl, [$("a"), $("b")], card, 1.8, 1.6);
+      tl.fromTo($("mark"), { opacity: 0, scale: 1.15 }, { opacity: 1, scale: 1, duration: 0.3, ease: "power3.out" }, 3.5);
+      window.__timelines["enviar"] = tl;
+    })();
+  </script>
+</template>

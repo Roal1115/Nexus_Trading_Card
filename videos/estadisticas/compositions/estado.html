@@ -1,0 +1,33 @@
+<template>
+  <link rel="stylesheet" href="assets/beat.css" />
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+  </style>
+  <div id="root" data-composition-id="estado" data-width="1080" data-height="1920">
+    <p id="estado-c1" class="cap"><span class="w">Quién</span><span class="w">viene</span><span class="w">seguido</span><span class="w">y</span><span class="w">a</span><span class="w">quién</span><span class="w"><span class="hl">recuperar</span>.</span></p>
+    <div class="win">
+      <img id="estado-a" class="shot" src="assets/shots/01-arriba.png" alt="" />
+      <img id="estado-b" class="shot" src="assets/shots/02-estado.png" alt="" />
+    </div>
+    <div id="estado-m1" class="mark"></div>
+  </div>
+  <script src="assets/beat.js"></script>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById("estado-" + id);
+      const tl = gsap.timeline({ paused: true });
+      const N = window.NX;
+      const card = { e: N.ZOOM, cx: 585, cy: 700 };
+      N.set(tl, [$("a"), $("b")], N.FULL);
+      tl.set($("b"), { opacity: 0 }, 0);
+      N.caption(tl, $("c1"), 0.15);
+      N.swap(tl, $("a"), $("b"), 1.0);
+      N.move(tl, [$("a"), $("b")], card, 1.2);
+      N.mark(tl, $("m1"), card, 172, 599, 563, 760, 3.2);
+      window.__timelines["estado"] = tl;
+    })();
+  </script>
+</template>

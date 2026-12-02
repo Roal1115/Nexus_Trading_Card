@@ -1,0 +1,36 @@
+<template>
+  <link rel="stylesheet" href="assets/beat.css" />
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+  </style>
+  <div id="root" data-composition-id="decide" data-width="1080" data-height="1920">
+    <p id="decide-c1" class="cap"><span class="w">Confirmas</span><span class="w">el</span><span class="w"><span class="hl">cambio</span>.</span></p>
+    <p id="decide-c2" class="cap"><span class="w">Y</span><span class="w">la</span><span class="w">apelación</span><span class="w">queda</span><span class="w"><span class="hl">resuelta</span>.</span></p>
+    <div class="win">
+      <img id="decide-a" class="shot" src="assets/shots/03-confirma.png" alt="" />
+    </div>
+    <div id="decide-m1" class="mark"></div>
+    <div id="decide-m2" class="mark"></div>
+  </div>
+  <script src="assets/beat.js"></script>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById("decide-" + id);
+      const tl = gsap.timeline({ paused: true });
+      const N = window.NX;
+      const f = N.FULL;
+      N.set(tl, $("a"), N.FULL);
+      N.caption(tl, $("c1"), 0.15);
+      N.move(tl, $("a"), f, 0.9);
+      N.mark(tl, $("m1"), f, 123, 1200, 1047, 1332, 1.4);
+      N.hide(tl, $("m1"), 3.2);
+      N.hide(tl, $("c1"), 3.2);
+      N.caption(tl, $("c2"), 3.2);
+      N.mark(tl, $("m2"), f, 123, 1380, 1047, 1512, 3.6);
+      window.__timelines["decide"] = tl;
+    })();
+  </script>
+</template>

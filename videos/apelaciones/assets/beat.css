@@ -1,0 +1,60 @@
+/* Piezas compartidas de la serie: subtítulo, ventana con la captura y toque. */
+.cap {
+  position: absolute;
+  left: 120px;
+  top: 300px;
+  width: 768px;
+  margin: 0;
+  font-family: "Inter", sans-serif;
+  font-weight: 900;
+  font-size: 72px;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: #f5f7fa;
+}
+.cap .w {
+  display: inline-block;
+  margin-right: 0.22em;
+}
+.cap .hl {
+  color: #32d9ff;
+}
+.cap .warn {
+  color: #ffd54a;
+}
+.win {
+  position: absolute;
+  left: 240px;
+  top: 560px;
+  width: 600px;
+  height: 1298px;
+  overflow: hidden;
+  border-radius: 40px;
+  border: 2px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+  background: #08111f;
+}
+.shot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1170px;
+  transform-origin: 0 0;
+}
+.tap {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  border: 6px solid #32d9ff;
+  background: rgba(50, 217, 255, 0.18);
+  opacity: 0;
+}
+.mark {
+  position: absolute;
+  border: 6px solid #32d9ff;
+  border-radius: 18px;
+  opacity: 0;
+}

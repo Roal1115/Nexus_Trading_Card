@@ -1,0 +1,30 @@
+<template>
+  <link rel="stylesheet" href="assets/beat.css" />
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+  </style>
+  <div id="root" data-composition-id="detalles" data-width="1920" data-height="1080">
+    <p id="detalles-c1" class="cap"><span class="w">La</span><span class="w">tienda,</span><span class="w">el</span><span class="w">juego</span><span class="w">y</span><span class="w">la</span><span class="w"><span class="hl">fecha</span></span><span class="w">ya</span><span class="w">vienen</span><span class="w">llenos.</span></p>
+    <div class="win">
+      <img id="detalles-a" class="shot" src="assets/shots/03-detalles.png" alt="" />
+    </div>
+    <div id="detalles-tap" class="tap"></div>
+  </div>
+  <script src="assets/beat.js"></script>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById("detalles-" + id);
+      const tl = gsap.timeline({ paused: true });
+      const N = window.NX;
+      const form = { e: N.ZOOM, cx: 1722, cy: 880 };
+      N.set(tl, $("a"), N.FULL);
+      N.caption(tl, $("c1"), 0.15);
+      N.move(tl, $("a"), form, 0.8);
+      N.tap(tl, $("tap"), form, 2646, 1213, 4.3);
+      window.__timelines["detalles"] = tl;
+    })();
+  </script>
+</template>

@@ -1,0 +1,82 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      font-family: "Inter", sans-serif;
+      color: #f5f7fa;
+    }
+    #cierre-icon {
+      position: absolute;
+      left: 120px;
+      top: 330px;
+      width: 200px;
+      height: 200px;
+      border-radius: 44px;
+      border: 2px solid rgba(255, 255, 255, 0.08);
+    }
+    #cierre-mark {
+      position: absolute;
+      left: 120px;
+      top: 570px;
+      margin: 0;
+      font-weight: 900;
+      font-size: 88px;
+      line-height: 1;
+      letter-spacing: -0.03em;
+    }
+    #cierre-mark span {
+      display: block;
+    }
+    #cierre-tag {
+      position: absolute;
+      left: 120px;
+      top: 800px;
+      width: 740px;
+      margin: 0;
+      font-weight: 900;
+      font-size: 60px;
+      line-height: 1.08;
+      letter-spacing: -0.02em;
+    }
+    #cierre-tag .w {
+      display: inline-block;
+      margin-right: 0.22em;
+    }
+    #cierre-btn {
+      position: absolute;
+      left: 120px;
+      top: 970px;
+      padding: 22px 48px;
+      border-radius: 20px;
+      background: #32d9ff;
+      color: #08111f;
+      font-weight: 900;
+      font-size: 56px;
+      letter-spacing: -0.01em;
+    }
+  </style>
+  <div
+    id="root"
+    data-composition-id="cierre"
+    data-width="1080"
+    data-height="1920"
+  >
+    <img id="cierre-icon" src="assets/app-icon.png" alt="" />
+    <h2 id="cierre-mark"><span>Trading Card</span><span style="color: #32d9ff">Nexus</span></h2>
+    <p id="cierre-tag">
+      <span class="w">Que</span><span class="w">te</span><span class="w">encuentren</span><br /><span class="w">a</span><span class="w">la</span><span class="w">primera.</span>
+    </p>
+    <div id="cierre-btn">Pide tu demo</div>
+  </div>
+  <script>
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#cierre-icon", { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.45, ease: "back.out(1.7)" }, 0.1);
+      tl.fromTo("#cierre-mark", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.5, ease: "power3.inOut" }, 0.45);
+      tl.fromTo("#cierre-tag .w", { opacity: 0, y: 28 }, { opacity: 1, y: 0, duration: 0.35, ease: "power3.out", stagger: 0.05 }, 1.0);
+      tl.fromTo("#cierre-btn", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.4, ease: "back.out(1.5)" }, 1.7);
+      window.__timelines["cierre"] = tl;
+    })();
+  </script>
+</template>

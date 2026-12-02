@@ -1,0 +1,77 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      font-family: "Inter", sans-serif;
+      color: #f5f7fa;
+    }
+    #hook-q {
+      position: absolute;
+      left: 120px;
+      top: 330px;
+      width: 768px;
+      margin: 0;
+      font-weight: 900;
+      font-size: 116px;
+      line-height: 1.02;
+      letter-spacing: -0.03em;
+    }
+    #hook-q .line {
+      display: block;
+    }
+    #hook-mano {
+      position: relative;
+      display: inline-block;
+      color: #ffd54a;
+    }
+    #hook-bar {
+      position: absolute;
+      left: -8px;
+      right: -8px;
+      top: 50%;
+      height: 16px;
+      margin-top: -4px;
+      background: #32d9ff;
+      transform-origin: 0 50%;
+    }
+    #hook-sub {
+      position: absolute;
+      left: 120px;
+      top: 720px;
+      margin: 0;
+      font-weight: 700;
+      font-size: 50px;
+      color: #aab6d1;
+    }
+    #hook-yano {
+      position: absolute;
+      left: 120px;
+      top: 830px;
+      margin: 0;
+      font-weight: 900;
+      font-size: 116px;
+      letter-spacing: -0.03em;
+      color: #32d9ff;
+    }
+  </style>
+  <div id="root" data-composition-id="hook" data-width="1080" data-height="1920">
+    <h1 id="hook-q">
+      <span class="line">¿Tu liga</span>
+      <span class="line">vive en</span>
+      <span class="line"><span id="hook-mano">Excel</span>?</span>
+    </h1>
+    <p id="hook-sub">Puntos a mano cada semana.</p>
+    <p id="hook-yano">Créala aquí.</p>
+  </div>
+  <script>
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      // Cuadro 0 = miniatura: la pregunta ya está completa.
+      tl.fromTo("#hook-sub", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }, 0.3);
+      tl.fromTo("#hook-yano", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.3, ease: "back.out(1.6)" }, 2.25);
+      tl.to(["#hook-q", "#hook-sub", "#hook-yano"], { opacity: 0, y: -40, duration: 0.2, ease: "power2.in" }, 3.25);
+      window.__timelines["hook"] = tl;
+    })();
+  </script>
+</template>

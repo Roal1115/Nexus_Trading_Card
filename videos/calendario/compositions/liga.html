@@ -1,0 +1,39 @@
+<template>
+  <link rel="stylesheet" href="assets/beat.css" />
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+  </style>
+  <div id="root" data-composition-id="liga" data-width="1080" data-height="1920">
+    <p id="liga-c1" class="cap"><span class="w">¿La</span><span class="w">liga</span><span class="w">cambia</span><span class="w">un</span><span class="w"><span class="hl">día</span>?</span></p>
+    <p id="liga-c2" class="cap"><span class="w">Ajusta</span><span class="w"><span class="hl">solo</span></span><span class="w"><span class="hl">esa</span></span><span class="w"><span class="hl">fecha</span>.</span></p>
+    <div class="win">
+      <img id="liga-a" class="shot" src="assets/shots/01-semana.png" alt="" />
+      <img id="liga-b" class="shot" src="assets/shots/03-liga.png" alt="" />
+    </div>
+    <div id="liga-m1" class="mark"></div>
+    <div id="liga-tap" class="tap"></div>
+  </div>
+  <script src="assets/beat.js"></script>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById("liga-" + id);
+      const tl = gsap.timeline({ paused: true });
+      const N = window.NX;
+      const list = { e: N.ZOOM, cx: 585, cy: 1700 };
+      const sheet = N.FULL;
+      N.set(tl, $("a"), list);
+      N.set(tl, $("b"), sheet);
+      tl.set($("b"), { opacity: 0 }, 0);
+      N.tap(tl, $("tap"), list, 585, 1652, 0.7);
+      N.swap(tl, $("a"), $("b"), 0.75);
+      N.caption(tl, $("c1"), 0.9);
+      N.hide(tl, $("c1"), 3.0);
+      N.caption(tl, $("c2"), 3.0);
+      N.mark(tl, $("m1"), sheet, 75, 1002, 1095, 1098, 3.4);
+      window.__timelines["liga"] = tl;
+    })();
+  </script>
+</template>

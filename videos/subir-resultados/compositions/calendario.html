@@ -1,0 +1,35 @@
+<template>
+  <link rel="stylesheet" href="assets/beat.css" />
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+  </style>
+  <div id="root" data-composition-id="calendario" data-width="1080" data-height="1920">
+    <p id="calendario-c1" class="cap"><span class="w">Tu</span><span class="w">calendario</span><span class="w">se</span><span class="w">pone</span><span class="w">al</span><span class="w">día</span><span class="w"><span class="hl">solo</span>.</span></p>
+    <p id="calendario-c2" class="cap"><span class="w">Al</span><span class="w">aprobarse,</span><span class="w">entra</span><span class="w">al</span><span class="w"><span class="hl">ranking</span>.</span></p>
+    <div class="win">
+      <img id="calendario-a" class="shot" src="assets/shots/07a-calendario-antes.png" alt="" />
+      <img id="calendario-b" class="shot" src="assets/shots/07b-calendario-despues.png" alt="" />
+    </div>
+    <div id="calendario-tap" class="tap"></div>
+  </div>
+  <script src="assets/beat.js"></script>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById("calendario-" + id);
+      const tl = gsap.timeline({ paused: true });
+      const N = window.NX;
+      const rows = { e: N.ZOOM, cx: 585, cy: 1600 };
+      N.set(tl, [$("a"), $("b")], N.FULL);
+      tl.set($("b"), { opacity: 0 }, 0);
+      N.caption(tl, $("c1"), 0.15);
+      N.swap(tl, $("a"), $("b"), 1.4);
+      N.move(tl, [$("a"), $("b")], rows, 1.9, 2);
+      N.hide(tl, $("c1"), 3.0);
+      N.caption(tl, $("c2"), 3.0);
+      window.__timelines["calendario"] = tl;
+    })();
+  </script>
+</template>

@@ -1,0 +1,31 @@
+<template>
+  <link rel="stylesheet" href="assets/beat.css" />
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+  </style>
+  <div id="root" data-composition-id="cancelado" data-width="1080" data-height="1920">
+    <p id="cancelado-c1" class="cap"><span class="w">O</span><span class="w">cancélala,</span><span class="w">y</span><span class="w">queda</span><span class="w">a</span><span class="w">la</span><span class="w"><span class="hl">vista</span>.</span></p>
+    <div class="win">
+      <img id="cancelado-a" class="shot" src="assets/shots/04-cancelado.png" alt="" />
+    </div>
+    <div id="cancelado-m1" class="mark"></div>
+
+  </div>
+  <script src="assets/beat.js"></script>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById("cancelado-" + id);
+      const tl = gsap.timeline({ paused: true });
+      const N = window.NX;
+      const row = { e: N.ZOOM, cx: 585, cy: 1600 };
+      N.set(tl, $("a"), N.FULL);
+      N.caption(tl, $("c1"), 0.15);
+      N.move(tl, $("a"), row, 0.9);
+      N.mark(tl, $("m1"), row, 99, 1716, 1071, 1872, 2.8);
+      window.__timelines["cancelado"] = tl;
+    })();
+  </script>
+</template>

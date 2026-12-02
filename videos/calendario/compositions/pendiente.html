@@ -1,0 +1,42 @@
+<template>
+  <link rel="stylesheet" href="assets/beat.css" />
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+  </style>
+  <div id="root" data-composition-id="pendiente" data-width="1080" data-height="1920">
+    <p id="pendiente-c1" class="cap"><span class="w">El</span><span class="w">miércoles</span><span class="w">quedó</span><span class="w"><span class="hl">pendiente</span>.</span></p>
+    <p id="pendiente-c2" class="cap"><span class="w">Súbelo</span><span class="w">desde</span><span class="w"><span class="hl">ahí</span></span><span class="w"><span class="hl">mismo</span>.</span></p>
+    <div class="win">
+      <img id="pendiente-a" class="shot" src="assets/shots/01-semana.png" alt="" />
+      <img id="pendiente-b" class="shot" src="assets/shots/02-pendiente.png" alt="" />
+    </div>
+    <div id="pendiente-m1" class="mark"></div>
+    <div id="pendiente-m2" class="mark"></div>
+    <div id="pendiente-tap" class="tap"></div>
+  </div>
+  <script src="assets/beat.js"></script>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById("pendiente-" + id);
+      const tl = gsap.timeline({ paused: true });
+      const N = window.NX;
+      const list = { e: N.ZOOM, cx: 585, cy: 1700 };
+      const sheet = N.FULL;
+      N.set(tl, $("a"), list);
+      N.set(tl, $("b"), sheet);
+      tl.set($("b"), { opacity: 0 }, 0);
+      N.caption(tl, $("c1"), 0.15);
+      N.mark(tl, $("m1"), list, 801, 1924, 1045, 1966, 0.9);
+      N.hide(tl, $("m1"), 2.6);
+      N.tap(tl, $("tap"), list, 585, 1943, 2.6);
+      N.swap(tl, $("a"), $("b"), 2.65);
+      N.hide(tl, $("c1"), 3.2);
+      N.caption(tl, $("c2"), 3.2);
+      N.mark(tl, $("m2"), sheet, 75, 843, 575, 975, 3.8);
+      window.__timelines["pendiente"] = tl;
+    })();
+  </script>
+</template>

@@ -1,0 +1,33 @@
+<template>
+  <link rel="stylesheet" href="assets/beat.css" />
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+  </style>
+  <div id="root" data-composition-id="rechazo" data-width="1080" data-height="1920">
+    <p id="rechazo-c1" class="cap"><span class="w">¿Algo</span><span class="w">salió</span><span class="w">mal?</span></p>
+    <p id="rechazo-c2" class="cap"><span class="w">Te</span><span class="w">dice</span><span class="w">qué</span><span class="w"><span class="hl">corregir</span>.</span></p>
+    <div class="win">
+      <img id="rechazo-a" class="shot" src="assets/shots/03-rechazo.png" alt="" />
+    </div>
+    <div id="rechazo-m1" class="mark"></div>
+  </div>
+  <script src="assets/beat.js"></script>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById("rechazo-" + id);
+      const tl = gsap.timeline({ paused: true });
+      const N = window.NX;
+      const f = { e: N.ZOOM, cx: 585, cy: 1000 };
+      N.set(tl, $("a"), N.FULL);
+      N.caption(tl, $("c1"), 0.15);
+      N.move(tl, $("a"), f, 0.9);
+      N.mark(tl, $("m1"), f, 72, 621, 1098, 1299, 3.0);
+      N.hide(tl, $("c1"), 2.6);
+      N.caption(tl, $("c2"), 2.6);
+      window.__timelines["rechazo"] = tl;
+    })();
+  </script>
+</template>

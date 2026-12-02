@@ -1,0 +1,30 @@
+<template>
+  <link rel="stylesheet" href="assets/beat.css" />
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+  </style>
+  <div id="root" data-composition-id="publicado" data-width="1080" data-height="1920">
+    <p id="publicado-c1" class="cap"><span class="w">Aprobado</span><span class="w">y</span><span class="w"><span class="hl">publicado</span>.</span></p>
+    <div class="win">
+      <img id="publicado-a" class="shot" src="assets/shots/04-publicado.png" alt="" />
+    </div>
+    <div id="publicado-m1" class="mark"></div>
+  </div>
+  <script src="assets/beat.js"></script>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById("publicado-" + id);
+      const tl = gsap.timeline({ paused: true });
+      const N = window.NX;
+      const f = N.FULL;
+      N.set(tl, $("a"), N.FULL);
+      N.caption(tl, $("c1"), 0.15);
+      N.move(tl, $("a"), f, 0.9);
+      N.mark(tl, $("m1"), f, 847, 303, 1098, 381, 2.2);
+      window.__timelines["publicado"] = tl;
+    })();
+  </script>
+</template>

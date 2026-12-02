@@ -1,0 +1,32 @@
+<template>
+  <link rel="stylesheet" href="assets/beat.css" />
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+  </style>
+  <div id="root" data-composition-id="lista" data-width="1080" data-height="1920">
+    <p id="lista-c1" class="cap"><span class="w"><span class="hl">28</span></span><span class="w">jugadores,</span><span class="w">reconocidos</span><span class="w">por</span><span class="w">su</span><span class="w">Bandai</span><span class="w">ID.</span></p>
+    <p id="lista-c2" class="cap"><span class="w">Sin</span><span class="w">capturar</span><span class="w"><span class="hl">nada</span>.</span></p>
+    <div class="win">
+      <img id="lista-a" class="shot" src="assets/shots/05a-preview.png" alt="" />
+    </div>
+    <div id="lista-tap" class="tap"></div>
+  </div>
+  <script src="assets/beat.js"></script>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById("lista-" + id);
+      const tl = gsap.timeline({ paused: true });
+      const N = window.NX;
+      const list = { e: N.ZOOM, cx: 585, cy: 1700 };
+      N.set(tl, $("a"), N.FULL);
+      N.caption(tl, $("c1"), 0.15);
+      N.move(tl, $("a"), list, 0.8, 3);
+      N.hide(tl, $("c1"), 3.3);
+      N.caption(tl, $("c2"), 3.3);
+      window.__timelines["lista"] = tl;
+    })();
+  </script>
+</template>

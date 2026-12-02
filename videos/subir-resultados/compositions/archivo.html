@@ -1,0 +1,33 @@
+<template>
+  <link rel="stylesheet" href="assets/beat.css" />
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+  </style>
+  <div id="root" data-composition-id="archivo" data-width="1080" data-height="1920">
+    <p id="archivo-c1" class="cap"><span class="w">Sube</span><span class="w">el</span><span class="w">archivo</span><span class="w">que</span><span class="w">exporta</span><span class="w"><span class="hl">Bandai</span></span><span class="w">TCG+.</span><span class="w">Tal</span><span class="w">cual.</span></p>
+    <div class="win">
+      <img id="archivo-a" class="shot" src="assets/shots/04a-archivo.png" alt="" />
+      <img id="archivo-b" class="shot" src="assets/shots/05a-preview.png" alt="" />
+    </div>
+    <div id="archivo-tap" class="tap"></div>
+  </div>
+  <script src="assets/beat.js"></script>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById("archivo-" + id);
+      const tl = gsap.timeline({ paused: true });
+      const N = window.NX;
+      const chip = { e: N.ZOOM, cx: 585, cy: 1200 };
+      N.set(tl, [$("a"), $("b")], N.FULL);
+      tl.set($("b"), { opacity: 0 }, 0);
+      N.caption(tl, $("c1"), 0.15);
+      N.tap(tl, $("tap"), N.FULL, 585, 1304, 1.8);
+      N.swap(tl, $("a"), $("b"), 2.2);
+      N.move(tl, [$("a"), $("b")], chip, 2.6, 1.8);
+      window.__timelines["archivo"] = tl;
+    })();
+  </script>
+</template>

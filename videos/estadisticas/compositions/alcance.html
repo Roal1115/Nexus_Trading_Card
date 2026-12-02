@@ -1,0 +1,28 @@
+<template>
+  <link rel="stylesheet" href="assets/beat.css" />
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+  </style>
+  <div id="root" data-composition-id="alcance" data-width="1080" data-height="1920">
+    <p id="alcance-c1" class="cap"><span class="w">Circuito</span><span class="w">y</span><span class="w">liga</span><span class="w">interna,</span><span class="w"><span class="hl">por</span></span><span class="w"><span class="hl">separado</span>.</span></p>
+    <div class="win">
+      <img id="alcance-a" class="shot" src="assets/shots/06-alcance.png" alt="" />
+    </div>
+  </div>
+  <script src="assets/beat.js"></script>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById("alcance-" + id);
+      const tl = gsap.timeline({ paused: true });
+      const N = window.NX;
+      const table = { e: N.ZOOM, cx: 585, cy: 1150 };
+      N.set(tl, $("a"), N.FULL);
+      N.caption(tl, $("c1"), 0.15);
+      N.move(tl, $("a"), table, 0.8);
+      window.__timelines["alcance"] = tl;
+    })();
+  </script>
+</template>

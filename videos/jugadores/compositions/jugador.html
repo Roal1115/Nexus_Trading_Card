@@ -1,0 +1,37 @@
+<template>
+  <link rel="stylesheet" href="assets/beat.css" />
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+  </style>
+  <div id="root" data-composition-id="jugador" data-width="1080" data-height="1920">
+    <p id="jugador-c1" class="cap"><span class="w">Su</span><span class="w"><span class="hl">historial</span></span><span class="w">en</span><span class="w">tu</span><span class="w">tienda.</span></p>
+    <div class="win">
+      <img id="jugador-a" class="shot" src="assets/shots/02-recuperar.png" alt="" />
+      <img id="jugador-b" class="shot" src="assets/shots/03-jugador.png" alt="" />
+    </div>
+    <div id="jugador-m1" class="mark"></div>
+    <div id="jugador-tap" class="tap"></div>
+  </div>
+  <script src="assets/beat.js"></script>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById("jugador-" + id);
+      const tl = gsap.timeline({ paused: true });
+      const N = window.NX;
+      const row = { e: N.ZOOM, cx: 585, cy: 1400 };
+      const stats = { e: N.ZOOM, cx: 585, cy: 1000 };
+      N.set(tl, $("a"), row);
+      N.set(tl, $("b"), N.FULL);
+      tl.set($("b"), { opacity: 0 }, 0);
+      N.tap(tl, $("tap"), row, 585, 1445, 0.7);
+      N.swap(tl, $("a"), $("b"), 0.75);
+      N.caption(tl, $("c1"), 0.9);
+      N.move(tl, $("b"), stats, 1.6, 1.4);
+      N.mark(tl, $("m1"), stats, 73, 577, 1096, 1425, 3.2);
+      window.__timelines["jugador"] = tl;
+    })();
+  </script>
+</template>

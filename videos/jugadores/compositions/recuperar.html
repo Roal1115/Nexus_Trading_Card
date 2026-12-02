@@ -1,0 +1,39 @@
+<template>
+  <link rel="stylesheet" href="assets/beat.css" />
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+  </style>
+  <div id="root" data-composition-id="recuperar" data-width="1080" data-height="1920">
+    <p id="recuperar-c1" class="cap"><span class="w"><span class="hl">53</span></span><span class="w">dejaron</span><span class="w">de</span><span class="w">venir.</span></p>
+    <p id="recuperar-c2" class="cap"><span class="w">Faltó</span><span class="w">a</span><span class="w">3</span><span class="w">torneos.</span><span class="w"><span class="hl">Escríbele</span>.</span></p>
+    <div class="win">
+      <img id="recuperar-a" class="shot" src="assets/shots/01-todos.png" alt="" />
+      <img id="recuperar-b" class="shot" src="assets/shots/02-recuperar.png" alt="" />
+    </div>
+    <div id="recuperar-m1" class="mark"></div>
+    <div id="recuperar-tap" class="tap"></div>
+  </div>
+  <script src="assets/beat.js"></script>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById("recuperar-" + id);
+      const tl = gsap.timeline({ paused: true });
+      const N = window.NX;
+      const chips = { e: N.ZOOM, cx: 585, cy: 900 };
+      const row = { e: N.ZOOM, cx: 585, cy: 1400 };
+      N.set(tl, [$("a"), $("b")], chips);
+      tl.set($("b"), { opacity: 0 }, 0);
+      N.tap(tl, $("tap"), chips, 440, 869, 0.7);
+      N.swap(tl, $("a"), $("b"), 0.75);
+      N.caption(tl, $("c1"), 0.9);
+      N.move(tl, [$("a"), $("b")], row, 2.6, 1.2);
+      N.hide(tl, $("c1"), 3.0);
+      N.caption(tl, $("c2"), 3.0);
+      N.mark(tl, $("m1"), row, 118, 1425, 640, 1530, 3.6);
+      window.__timelines["recuperar"] = tl;
+    })();
+  </script>
+</template>

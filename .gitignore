@@ -46,3 +46,11 @@ supabase/.temp/
 
 # Skill /brag: 16 MB de audio; se reinstala con `npx skills add https://github.com/latent-spaces/brag --skill brag` (versión en skills-lock.json)
 .claude/skills/brag/
+
+# Videos demo: se versiona la fuente; renders, música y cachés quedan locales.
+videos/**/renders/
+videos/**/.hyperframes/
+videos/**/assets/bgm/
+videos/**/.media/
+videos/**/.thumbnails/
+videos/**/.impeccable/

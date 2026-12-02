@@ -1,0 +1,36 @@
+<template>
+  <link rel="stylesheet" href="assets/beat.css" />
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+  </style>
+  <div id="root" data-composition-id="compara" data-width="1080" data-height="1920">
+    <p id="compara-c1" class="cap"><span class="w">Lo</span><span class="w">reportado</span><span class="w">contra</span><span class="w">lo</span><span class="w"><span class="hl">propuesto</span>.</span></p>
+    <p id="compara-c2" class="cap"><span class="w">Y</span><span class="w">ves</span><span class="w">qué</span><span class="w"><span class="hl">cambia</span>.</span></p>
+    <div class="win">
+      <img id="compara-a" class="shot" src="assets/shots/02-ronda.png" alt="" />
+    </div>
+    <div id="compara-m1" class="mark"></div>
+    <div id="compara-m2" class="mark"></div>
+  </div>
+  <script src="assets/beat.js"></script>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById("compara-" + id);
+      const tl = gsap.timeline({ paused: true });
+      const N = window.NX;
+      const f = { e: N.ZOOM, cx: 585, cy: 900 };
+      N.set(tl, $("a"), N.FULL);
+      N.caption(tl, $("c1"), 0.15);
+      N.move(tl, $("a"), f, 0.9);
+      N.mark(tl, $("m1"), f, 123, 598, 1047, 1046, 2.0);
+      N.hide(tl, $("m1"), 3.6);
+      N.hide(tl, $("c1"), 3.6);
+      N.caption(tl, $("c2"), 3.6);
+      N.mark(tl, $("m2"), f, 610, 877, 1047, 1046, 4.0);
+      window.__timelines["compara"] = tl;
+    })();
+  </script>
+</template>

@@ -1,0 +1,30 @@
+<template>
+  <link rel="stylesheet" href="assets/beat.css" />
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+  </style>
+  <div id="root" data-composition-id="lista" data-width="1080" data-height="1920">
+    <p id="lista-c1" class="cap"><span class="w">Cada</span><span class="w">torneo,</span><span class="w">con</span><span class="w">su</span><span class="w"><span class="hl">estado</span>.</span></p>
+    <div class="win">
+      <img id="lista-a" class="shot" src="assets/shots/01-lista.png" alt="" />
+    </div>
+    <div id="lista-m1" class="mark"></div>
+  </div>
+  <script src="assets/beat.js"></script>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById("lista-" + id);
+      const tl = gsap.timeline({ paused: true });
+      const N = window.NX;
+      const f = { e: N.ZOOM, cx: 585, cy: 1500 };
+      N.set(tl, $("a"), N.FULL);
+      N.caption(tl, $("c1"), 0.15);
+      N.move(tl, $("a"), f, 0.9);
+      N.mark(tl, $("m1"), f, 75, 1532, 1095, 2123, 2.6);
+      window.__timelines["lista"] = tl;
+    })();
+  </script>
+</template>
