@@ -1,0 +1,60 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "files": [
+          "videos/subir-resultados/assets/beat.css",
+          "videos/jugadores/assets/beat.css",
+          "videos/calendario/assets/beat.css",
+          "videos/inicio/assets/beat.css",
+          "videos/ligas/assets/beat.css",
+          "videos/torneos/assets/beat.css",
+          "videos/apelaciones/assets/beat.css",
+          "videos/tienda/assets/beat.css",
+          "videos/escritorio/subir-resultados/assets/beat.css"
+        ],
+        "createdAt": "2026-11-28T22:06:39.059Z",
+        "reason": "Brand font: Inter is the app's --font-sans (src/styles.css:116); user confirmed the videos use the app's current look"
+      },
+      {
+        "rule": "radial-halo",
+        "value": "*",
+        "files": [
+          "videos/subir-resultados/index.html",
+          "videos/jugadores/index.html",
+          "videos/calendario/index.html",
+          "videos/inicio/index.html",
+          "videos/ligas/index.html",
+          "videos/torneos/index.html",
+          "videos/apelaciones/index.html",
+          "videos/tienda/index.html",
+          "videos/escritorio/subir-resultados/index.html"
+        ],
+        "createdAt": "2026-11-28T22:06:39.078Z",
+        "reason": "Copies the panel's real background behind the screenshots; user confirmed the videos use the app's current look"
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "files": [
+          "videos/estadisticas/assets/beat.css"
+        ],
+        "createdAt": "2026-11-29T00:10:12.812Z",
+        "reason": "Brand font: Inter is the app's --font-sans (src/styles.css:116); user confirmed the videos use the app's current look"
+      },
+      {
+        "rule": "radial-halo",
+        "value": "*",
+        "files": [
+          "videos/estadisticas/index.html"
+        ],
+        "createdAt": "2026-11-29T00:10:12.830Z",
+        "reason": "Copies the panel's real background behind the screenshots; user confirmed the videos use the app's current look"
+      }
+    ]
+  }
+}
