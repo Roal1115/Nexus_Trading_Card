@@ -21,6 +21,19 @@ export function SkeletonBlock({ className = "" }: { className?: string }) {
   return <div className={`${shimmer()} rounded-xl bg-white/[0.06] ${className}`} />;
 }
 
+// Estado de espera genérico de una ruta con loader (defaultPendingComponent en router.tsx):
+// el usuario ve que su clic fue recibido en vez de la página anterior inmóvil.
+export function RoutePendingSkeleton() {
+  return (
+    <div role="status" aria-busy="true" className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6">
+      <span className="sr-only">Cargando…</span>
+      <SkeletonLine width="w-48" height="h-7" className="mb-6" />
+      <SkeletonBlock className="mb-4 h-24" />
+      <SkeletonBlock className="h-64" />
+    </div>
+  );
+}
+
 // Skeleton para una fila del leaderboard
 export function LeaderboardRowSkeleton() {
   return (

@@ -1,5 +1,6 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { LogOut, PanelLeftClose, PanelLeftOpen, Trophy, X } from "lucide-react";
+import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { nexus } from "@/integrations/nexus/client";
 import { toast } from "sonner";
@@ -117,14 +118,22 @@ export function PanelSidebar({
     const active = item.exact
       ? pathname === item.to
       : pathname === item.to || pathname.startsWith(item.to + "/");
-    const cls = `flex min-h-11 items-center gap-2.5 overflow-hidden rounded-md px-3 py-2 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:min-h-0 ${
-      active
-        ? "bg-primary/15 text-primary"
-        : "text-foreground-secondary hover:bg-white/5 hover:text-foreground"
+    const cls = `relative isolate flex min-h-11 items-center gap-2.5 overflow-hidden rounded-md px-3 py-2 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:min-h-0 ${
+      active ? "text-primary" : "text-foreground-secondary hover:bg-white/5 hover:text-foreground"
     }`;
     const title = collapsed ? item.label : undefined;
     const content = (
       <>
+        {active && (
+          // Un solo pill compartido: se desliza de un item al siguiente (layoutId).
+          // reducedMotion="user" en __root.tsx lo vuelve un cambio instantáneo.
+          <motion.span
+            aria-hidden
+            layoutId="panel-sidebar-pill"
+            transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
+            className="absolute inset-0 -z-10 rounded-md bg-primary/15"
+          />
+        )}
         <span className="shrink-0">{item.icon}</span>
         <span
           className={`whitespace-nowrap transition-opacity duration-200 ${

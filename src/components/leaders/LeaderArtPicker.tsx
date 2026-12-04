@@ -2,10 +2,7 @@ import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Check, Images, ShieldQuestion } from "lucide-react";
 import { getDeckIdentifiers } from "@/lib/nexus-tournament-tracker.functions";
-import {
-  cleanLeaderName,
-  type DeckIdentifier,
-} from "@/components/tournament-tracker/round-ui";
+import { cleanLeaderName, type DeckIdentifier } from "@/components/tournament-tracker/round-ui";
 import { InlineError } from "@/components/stores/store-ui";
 import {
   Dialog,
@@ -63,7 +60,7 @@ export function LeaderArtPicker({
       <DialogTrigger asChild>
         <button
           type="button"
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-border px-3 text-xs font-medium text-foreground-secondary transition hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-md border sm:min-h-9 border-border px-3 text-xs font-medium text-foreground-secondary transition hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
         >
           <Images size={14} /> Cambiar arte
         </button>

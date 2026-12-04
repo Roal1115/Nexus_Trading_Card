@@ -1,5 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Trophy } from "lucide-react";
+import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { useNexusRole } from "@/hooks/use-nexus-role";
 import { useTCG } from "@/context/tcg.context";
@@ -69,17 +70,30 @@ export function AppHeader() {
               <span className="hidden sm:inline text-primary">Nexus</span>
             </Link>
             {!probablyAuthed && (
-              <nav aria-label="Secciones" className="hidden items-center gap-4 md:flex">
+              <nav aria-label="Secciones" className="hidden items-center gap-1 md:flex">
                 {GUEST_LINKS.map((l) => (
                   <Link
                     key={l.to}
                     to={l.to}
-                    activeOptions={{ exact: l.to === "/" }}
-                    activeProps={{ className: "text-white" }}
+                    activeOptions={{ exact: l.to === "/", includeSearch: false }}
+                    activeProps={{ className: "text-primary" }}
                     inactiveProps={{ className: "text-gray-400" }}
-                    className="text-sm font-medium transition hover:text-white"
+                    className="relative isolate rounded-md px-3 py-1.5 text-sm font-medium transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
-                    {l.label}
+                    {({ isActive }) => (
+                      <>
+                        {isActive && (
+                          // Mismo pill que el sidebar: se desliza entre secciones.
+                          <motion.span
+                            aria-hidden
+                            layoutId="guest-header-pill"
+                            transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
+                            className="absolute inset-0 -z-10 rounded-md bg-primary/15"
+                          />
+                        )}
+                        {l.label}
+                      </>
+                    )}
                   </Link>
                 ))}
               </nav>
