@@ -34,12 +34,14 @@ type MetaSearch = {
   /** Columna de orden de la tabla; sin valor = uso. */
   orden?: SortKey;
   dir?: "asc";
+  /** Líder abierto en el explorador: compartible y sobrevive a "atrás". */
+  lider?: string;
 };
 // "30d" y no "30": un valor numérico se serializa como JSON en la URL (?periodo=%2230%22).
 const PERIODS = ["30d", "90d", "todo"] as const;
 
-type SortKey = "wr" | "1t" | "2t" | "partidas";
-const SORT_KEYS: SortKey[] = ["wr", "1t", "2t", "partidas"];
+type SortKey = "wr" | "1t" | "2t";
+const SORT_KEYS: SortKey[] = ["wr", "1t", "2t"];
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export const Route = createFileRoute("/meta")({
@@ -53,6 +55,7 @@ export const Route = createFileRoute("/meta")({
     periodo: PERIODS.find((p) => p === s.periodo),
     orden: SORT_KEYS.find((k) => k === s.orden),
     dir: s.dir === "asc" ? "asc" : undefined,
+    lider: typeof s.lider === "string" && s.lider ? s.lider : undefined,
   }),
   // Best effort (no relanza): calienta la caché para cuando el usuario
   // llega por hover/intent desde la nav. Usa los filtros por default —
@@ -276,7 +279,7 @@ function MetaPage() {
   const refreshing = !loading && metaQ.isFetching && metaQ.isPlaceholderData;
   const hasFilters = !!search.zona || !!search.tienda || customDates || !!search.periodo;
 
-  const clearFilters = () => navigate({ search: {}, replace: true });
+  const clearFilters = () => navigate({ search: { lider: search.lider }, replace: true });
 
   // Con sesión, el explorador abre con el leader que más usa el jugador en este juego
   // (mismo cálculo y caché que el dashboard).
@@ -300,9 +303,8 @@ function MetaPage() {
         ? [l.first_rounds, l.first_win_rate]
         : sortKey === "2t"
           ? [l.second_rounds, l.second_win_rate]
-          : sortKey === "partidas"
-            ? [Infinity, l.total_rounds]
-            : [Infinity, l.play_rate];
+          : // Uso con el conteo crudo: el % redondeado empataba (5.0%) y desordenaba 538 sobre 544.
+            [Infinity, l.total_rounds];
   const sortedLeaders = [...leaders].sort((a, b) => {
     const [na, va] = sortValue(a);
     const [nb, vb] = sortValue(b);
@@ -322,7 +324,7 @@ function MetaPage() {
     <th
       scope="col"
       aria-sort={sortKey === key ? (sortDir === 1 ? "ascending" : "descending") : undefined}
-      className={`hidden py-1 pr-2 text-right font-medium ${cls}`}
+      className={`hidden py-1 text-right font-medium ${cls}`}
     >
       <button
         type="button"
@@ -344,17 +346,23 @@ function MetaPage() {
   // líderes con datos, no solo el Top 10 de la matriz.
   // Un solo camino a los enfrentamientos de un líder: la fila del ranking y la búsqueda
   // abren el mismo explorador (antes la fila abría un panel aparte con la misma lista).
-  const [exploringId, setExploringId] = useState<string | null>(null);
+  const exploringId = search.lider ?? null;
+  // Sin replace: "atrás" regresa al líder anterior (o a la matriz), no sale de /meta.
+  const setExploringId = (id: string | null) =>
+    navigate({ search: (prev) => ({ ...prev, lider: id ?? undefined }), resetScroll: false });
   const exploreLeader = (id: string) => {
     setExploringId(id);
     focusExplorer();
   };
+  // En celular, con sesión, "tus enfrentamientos" va antes que la tabla: es lo que se consulta
+  // antes de un torneo. Sin sesión (o en ancho) se queda el orden de siempre.
+  const mineFirst = !!myLeaderId;
   // En ancho angosto el ranking muestra 8 y el resto bajo "Ver los N": el explorador, que es
   // la herramienta para preparar mazo, queda ~1,300px más arriba en el teléfono.
   const [showAllLeaders, setShowAllLeaders] = useState(false);
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 pb-20 sm:px-6">
+    <main className="mx-auto flex max-w-6xl flex-col px-4 py-8 pb-20 sm:px-6">
       <header className="mb-5">
         <h1 className="text-3xl font-bold text-foreground">Meta del circuito</h1>
         <p className="mt-1 max-w-[65ch] text-foreground-secondary">
@@ -472,7 +480,10 @@ function MetaPage() {
       </section>
 
       {/* Líderes del meta: tabla real; en contenedor angosto las cifras pasan a 2.ª línea */}
-      <section aria-labelledby="meta-leaders" className="@container">
+      <section
+        aria-labelledby="meta-leaders"
+        className={`@container ${mineFirst ? "max-md:order-1 max-md:mt-10" : ""}`}
+      >
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="meta-leaders" className="text-lg font-semibold text-foreground">
             Líderes del meta
@@ -487,8 +498,8 @@ function MetaPage() {
               ) : (
                 <>
                   {plural(leaders.length, "líder", "líderes")} ·{" "}
-                  {metaData.total_rounds.toLocaleString("es-MX")}{" "}
-                  {metaData.total_rounds === 1 ? "partida" : "partidas"} · {periodLabel}
+                  {metaData.total_matches.toLocaleString("es-MX")}{" "}
+                  {metaData.total_matches === 1 ? "partida" : "partidas"} · {periodLabel}
                 </>
               )}
             </p>
@@ -540,7 +551,6 @@ function MetaPage() {
                 options={[
                   { key: "uso", label: "Más jugados" },
                   { key: "wr", label: "Mejor win rate" },
-                  { key: "partidas", label: "Más partidas" },
                 ]}
               />
             </div>
@@ -561,11 +571,10 @@ function MetaPage() {
                     <th scope="col" className="py-2 pr-2 font-medium">
                       Líder
                     </th>
-                    {sortHeader("uso", "Uso", "@2xl:table-cell")}
-                    {sortHeader("wr", "Win rate", "@2xl:table-cell")}
-                    {sortHeader("1t", "1.er turno", "@3xl:table-cell")}
-                    {sortHeader("2t", "2.º turno", "@3xl:table-cell")}
-                    {sortHeader("partidas", "Partidas", "pr-4 @2xl:table-cell")}
+                    {sortHeader("uso", "Uso", "pr-2 @2xl:table-cell")}
+                    {sortHeader("wr", "Win rate", "pr-4 @2xl:table-cell @3xl:pr-2")}
+                    {sortHeader("1t", "1.er turno", "pr-2 @3xl:table-cell")}
+                    {sortHeader("2t", "2.º turno", "pr-4 @3xl:table-cell")}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -610,7 +619,18 @@ function MetaPage() {
             <dl className="mt-2 max-w-[65ch] space-y-2 pb-2">
               <div>
                 <dt className="font-medium text-foreground">Uso</dt>
-                <dd>Porcentaje de las partidas del periodo que se jugaron con ese líder.</dd>
+                <dd>
+                  Porcentaje de los mazos jugados en el periodo que eran este líder. Cada partida
+                  cuenta dos mazos, uno por jugador.
+                </dd>
+              </div>
+              <div>
+                <dt className="font-medium text-foreground">Partidas</dt>
+                <dd>
+                  El número bajo el uso: las partidas jugadas con ese líder. Suman el doble del
+                  total de arriba porque cada partida cuenta para los dos líderes que se
+                  enfrentaron.
+                </dd>
               </div>
               <div>
                 <dt className="font-medium text-foreground">Win rate</dt>
@@ -640,7 +660,7 @@ function MetaPage() {
       {!loading && !failed && matchupData && matchupData.leaders.length >= 2 && (
         <div
           aria-busy={refreshing || undefined}
-          className={`transition-opacity duration-200 ${refreshing ? "opacity-50" : ""}`}
+          className={`mt-10 transition-opacity duration-200 ${mineFirst ? "max-md:mt-0" : ""} ${refreshing ? "opacity-50" : ""}`}
         >
           <MatchupHeatmap
             data={matchupData}
@@ -699,6 +719,8 @@ function LeaderRow({
               className={`text-left font-semibold text-foreground after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-primary/50`}
             >
               {leader.leader_name}
+              {/* Seis "Monkey.D.Luffy": el set los distingue también para el lector de pantalla */}
+              <span className="sr-only"> {setBadge(leader.card_set_id)}</span>
             </button>
             <div className="mt-0.5 flex items-center gap-2">
               <SetBadge code={leader.card_set_id} />
@@ -718,22 +740,20 @@ function LeaderRow({
       </td>
       <td className="hidden py-3 pr-3 text-right font-mono-stat text-foreground @2xl:table-cell">
         {pct(leader.play_rate)}
+        <span className="block text-xs text-foreground-subtle">{leader.total_rounds} partidas</span>
       </td>
-      <td className="hidden py-3 pr-3 text-right font-mono-stat font-semibold @2xl:table-cell">
+      <td className="hidden py-3 pr-4 text-right font-mono-stat font-semibold @2xl:table-cell @3xl:pr-3">
         {wr(leader.win_rate, leader.total_rounds)}
       </td>
       <td className="hidden py-3 pr-3 text-right font-mono-stat @3xl:table-cell">
         {wr(leader.first_win_rate, leader.first_rounds)}
         <span className="block text-xs text-foreground-subtle">{leader.first_rounds} partidas</span>
       </td>
-      <td className="hidden py-3 pr-3 text-right font-mono-stat @3xl:table-cell">
+      <td className="hidden py-3 pr-4 text-right font-mono-stat @3xl:table-cell">
         {wr(leader.second_win_rate, leader.second_rounds)}
         <span className="block text-xs text-foreground-subtle">
           {leader.second_rounds} partidas
         </span>
-      </td>
-      <td className="hidden py-3 pr-4 text-right font-mono-stat text-foreground-secondary @2xl:table-cell">
-        {leader.total_rounds}
       </td>
     </tr>
   );
@@ -787,6 +807,9 @@ const shortName = (name: string) => (name.includes("&") ? name : shortLeaderName
 /** Nombre corto + set: "Luffy ST29", para celdas y etiquetas accesibles. */
 const leaderLabel = (l: MetaLeader) =>
   [shortName(l.leader_name), setBadge(l.card_set_id)].filter(Boolean).join(" ");
+/** Nombre completo + set: "Monkey.D.Luffy ST13", donde cabe (títulos, panel). */
+const fullLabel = (l: MetaLeader) =>
+  [l.leader_name, setBadge(l.card_set_id)].filter(Boolean).join(" ");
 
 /**
  * Nombres sin espacios ("Eustass"Captain"Kid", "Monkey.D.Luffy") se partían a media palabra.
@@ -877,12 +900,24 @@ function MatchupList({
   items: MatchupItem[];
   onSelect: (item: MatchupItem) => void;
 }) {
-  const [order, setOrder] = useState<string | null>("best");
+  // Peores primero: antes de un torneo la pregunta es "contra qué pierdo".
+  const [order, setOrder] = useState<string | null>("worst");
   const sorted = [...items].sort((a, b) =>
     order === "worst"
       ? Number(!isSmall(b.cell.total)) - Number(!isSmall(a.cell.total)) ||
         a.cell.win_rate - b.cell.win_rate
       : byReliableWinRate(a, b),
+  );
+  const solid = sorted.filter((i) => !isSmall(i.cell.total));
+  const thin = sorted.filter((i) => isSmall(i.cell.total));
+  const byWr = [...solid].sort((a, b) => a.cell.win_rate - b.cell.win_rate);
+  const row = (item: MatchupItem) => (
+    <MatchupRow
+      key={item.opp.leader_id}
+      opp={item.opp}
+      cell={item.cell}
+      onClick={() => onSelect(item)}
+    />
   );
   if (items.length === 0) {
     return (
@@ -893,6 +928,16 @@ function MatchupList({
   }
   return (
     <div className="space-y-2">
+      {solid.length >= 2 && (
+        <p className="font-mono-stat text-sm text-foreground-secondary">
+          {[byWr[0], byWr[byWr.length - 1]].map((i, k) => (
+            <span key={k} className="inline-block pr-3">
+              {k === 0 ? "Peor" : "Mejor"}: {leaderLabel(i.opp)}{" "}
+              <span className={wrTone(i.cell.win_rate, i.cell.total)}>{pct(i.cell.win_rate)}</span>
+            </span>
+          ))}
+        </p>
+      )}
       <ChipGroup
         label="Ordenar enfrentamientos"
         value={order}
@@ -902,16 +947,25 @@ function MatchupList({
           { key: "worst", label: "Peores primero" },
         ]}
       />
-      <ul className="divide-y divide-border">
-        {sorted.map((item) => (
-          <MatchupRow
-            key={item.opp.leader_id}
-            opp={item.opp}
-            cell={item.cell}
-            onClick={() => onSelect(item)}
-          />
-        ))}
-      </ul>
+      <ul className="divide-y divide-border">{solid.map(row)}</ul>
+      {/* Muestra chica aparte: un 100% en 2 partidas no es "el mejor" enfrentamiento. Con 3 o
+          más se pliega para que la lista confiable no quede enterrada. */}
+      {thin.length > 0 && (
+        <details className="group" open={thin.length < 3 || solid.length === 0 || undefined}>
+          <summary
+            className={`inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-md text-sm font-medium text-foreground-secondary hover:text-foreground sm:min-h-9 ${FOCUS_RING}`}
+          >
+            <ChevronDown
+              size={16}
+              aria-hidden="true"
+              className="transition-transform group-open:rotate-180"
+            />
+            Muestra chica: {plural(thin.length, "rival", "rivales")} con menos de {SMALL_SAMPLE}{" "}
+            partidas
+          </summary>
+          <ul className="divide-y divide-border">{thin.map(row)}</ul>
+        </details>
+      )}
     </div>
   );
 }
@@ -1029,6 +1083,9 @@ function MatchupHeatmap({
     b: MetaLeader;
     cell: MetaCell;
   } | null>(null);
+  // Cambiar de líder (también con "atrás") cierra el enfrentamiento: si no, el panel sigue
+  // mostrando el cruce anterior sobre otro explorador.
+  useEffect(() => setSelectedMatchup(null), [exploringId]);
 
   // Explorador: CUALQUIER líder elegible (no solo el Top 10 de la matriz). Los datos ya
   // están en `matchups`, así que es 100% del lado del cliente. Una sola búsqueda para
@@ -1076,6 +1133,7 @@ function MatchupHeatmap({
               className="font-semibold text-foreground outline-none"
             >
               Enfrentamientos de {leader.leader_name}
+              <span className="sr-only"> {setBadge(leader.card_set_id)}</span>
               {leader.leader_id === preferredLeaderId && (
                 <span className="ml-2 text-sm font-normal text-foreground-subtle">· tu leader</span>
               )}
@@ -1125,16 +1183,20 @@ function MatchupHeatmap({
   const dim = (ids: string[]) => (activeId && !ids.includes(activeId) ? "opacity-35" : "");
 
   return (
-    <section aria-labelledby="meta-matchups" className="@container mt-10">
+    <section aria-labelledby="meta-matchups" className="@container">
       <header className="mb-4">
         <h2 id="meta-matchups" className="text-lg font-semibold text-foreground">
           Enfrentamientos
         </h2>
         <p className="mt-1 max-w-[65ch] text-sm text-foreground-secondary">
-          <span className="hidden @4xl:inline">
+          <span className={exploringLeader ? "hidden" : "hidden @4xl:inline"}>
             Win rate del líder de la fila contra el de la columna, entre los 10 más jugados.{" "}
           </span>
-          <span className="@4xl:hidden">Elige un líder para ver contra quién gana y pierde. </span>
+          <span className={exploringLeader ? "" : "@4xl:hidden"}>
+            {exploringLeader
+              ? "Toca un rival para ver el detalle por turno. "
+              : "Elige un líder para ver contra quién gana y pierde. "}
+          </span>
           Cada cruce necesita al menos 3 partidas.
         </p>
       </header>
@@ -1330,6 +1392,10 @@ function MatchupHeatmap({
           b={selectedMatchup.b}
           cell={selectedMatchup.cell}
           onClose={() => setSelectedMatchup(null)}
+          onExplore={(id) => {
+            setSelectedMatchup(null);
+            onExplore(id);
+          }}
         />
       )}
     </section>
@@ -1432,11 +1498,14 @@ function MatchupDrawer({
   b,
   cell,
   onClose,
+  onExplore,
 }: {
   a: MetaLeader;
   b: MetaLeader;
   cell: MetaCell;
   onClose: () => void;
+  /** Siguiente paso: abrir el explorador del rival (sin salir del meta). */
+  onExplore: (leaderId: string) => void;
 }) {
   const rows: Array<{
     label: string;
@@ -1450,7 +1519,7 @@ function MatchupDrawer({
   ];
   return (
     <MetaSheet
-      title={`${a.leader_name} contra ${b.leader_name}`}
+      title={`${fullLabel(a)} contra ${fullLabel(b)}`}
       onClose={onClose}
       header={<p className="font-semibold text-foreground">Enfrentamiento</p>}
     >
@@ -1485,6 +1554,13 @@ function MatchupDrawer({
       <p className="mt-3 text-xs text-foreground-subtle">
         Cada cruce necesita 3 partidas o más. Con menos de {SMALL_SAMPLE} el porcentaje va en gris.
       </p>
+      <button
+        type="button"
+        onClick={() => onExplore(b.leader_id)}
+        className={`${BTN_OUTLINE} mt-5 w-full`}
+      >
+        Ver enfrentamientos de {leaderLabel(b)}
+      </button>
     </MetaSheet>
   );
 }

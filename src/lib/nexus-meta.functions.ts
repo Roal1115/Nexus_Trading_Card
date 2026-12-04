@@ -242,6 +242,13 @@ export const getMetaStats = createServerFn({ method: "POST" })
     const admin = getNexusAdmin();
     const { rounds: allRounds, tournamentIds } = await fetchMetaRounds(admin, data);
     const totalRounds = allRounds.length;
+    // Cada partida se guarda dos veces (una fila por jugador): contar por par, no por fila.
+    const totalMatches = new Set(
+      allRounds.map((r) => {
+        const pair = [r.player_id, r.opponent_player_id ?? ""].sort().join("|");
+        return `${r.tournament_id}|${r.round_number}|${pair}`;
+      }),
+    ).size;
 
     const leaderMap = new Map<
       string,
@@ -324,7 +331,7 @@ export const getMetaStats = createServerFn({ method: "POST" })
       })
       .sort((a, b) => b.play_rate - a.play_rate);
 
-    return { leaders, total_rounds: totalRounds, filters: data };
+    return { leaders, total_rounds: totalRounds, total_matches: totalMatches, filters: data };
   });
 
 export const getMetaMatchups = createServerFn({ method: "POST" })

@@ -8,6 +8,7 @@ import {
   InlineError,
   SURFACE,
   plural,
+  centerInRow,
 } from "@/components/stores/store-ui";
 import { toast } from "sonner";
 import { useNexusRole } from "@/hooks/use-nexus-role";
@@ -152,9 +153,7 @@ function TournamentsPage() {
   // Entrar por ?tab=published en móvil: la pestaña activa no debe quedar fuera de la fila.
   const tabsRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    tabsRef.current
-      ?.querySelector<HTMLElement>('[data-state="active"]')
-      ?.scrollIntoView({ inline: "center", block: "nearest" });
+    centerInRow(tabsRef.current, '[data-state="active"]');
     // Con `loading`: al llegar los conteos "(5)" las pestañas se ensanchan y la activa se descentra.
   }, [tab, loading]);
 

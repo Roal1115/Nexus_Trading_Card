@@ -26,8 +26,20 @@ export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 
 /**
  * Grupo de filtro de una sola opción activa. Hace scroll horizontal en móvil y, para que un
  * enlace compartido no llegue con el filtro activo fuera de pantalla, lleva el chip activo al
- * centro cuando cambia (`block: "nearest"` para no mover la página en vertical).
+ * centro cuando cambia, sin mover la página (ver `centerInRow`).
  */
+/**
+ * Centra el elemento activo DENTRO de su fila con scroll horizontal. Nunca usar scrollIntoView:
+ * si la fila queda bajo el borde de la pantalla, mueve la página entera al cargar.
+ */
+export function centerInRow(row: HTMLElement | null, selector: string) {
+  const el = row?.querySelector<HTMLElement>(selector);
+  if (!row || !el) return;
+  const r = row.getBoundingClientRect();
+  const e = el.getBoundingClientRect();
+  row.scrollLeft += e.left + e.width / 2 - (r.left + r.width / 2);
+}
+
 export function ChipGroup({
   label,
   options,
@@ -41,9 +53,7 @@ export function ChipGroup({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    ref.current
-      ?.querySelector<HTMLElement>('[aria-pressed="true"]')
-      ?.scrollIntoView({ inline: "center", block: "nearest" });
+    centerInRow(ref.current, '[aria-pressed="true"]');
   }, [value]);
   return (
     <div ref={ref} role="group" aria-label={label} className="flex gap-2 overflow-x-auto pb-1">
