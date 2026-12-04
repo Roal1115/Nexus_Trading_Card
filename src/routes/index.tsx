@@ -352,7 +352,7 @@ function LeaderboardPage() {
         {!isStaff && <AdVertical sponsor={activeSponsor} />}
       </aside>
       <main className="min-w-0 pb-20">
-        <header className="mb-5 mt-6 sm:mt-8">
+        <header className="mb-4 mt-4 sm:mb-5 sm:mt-8">
           <h1 className="text-3xl font-bold leading-tight text-foreground sm:text-4xl">
             Circuito Nacional
           </h1>
@@ -528,12 +528,49 @@ function BackToTop() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
   const goTop = () => {
-    // Salto instantáneo: el virtualizer corrige el scroll al medir filas y cortaba el suave.
-    window.scrollTo({ top: 0 });
-    // El botón se oculta arriba: el foco pasa a la búsqueda en vez de perderse.
+    // El foco pasa a la búsqueda (el botón se oculta arriba); preventScroll no frena la animación.
     document.querySelector<HTMLInputElement>('input[type="search"]')?.focus({
       preventScroll: true,
     });
+    const from = window.scrollY;
+    if (from === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      window.scrollTo({ top: 0 });
+      return;
+    }
+    // Animación propia, no `behavior: "smooth"`: el virtualizer corrige el scroll al medir
+    // filas y cortaba el suave nativo. Aquí cada cuadro fija la posición, así que gana.
+    // Recorrer miles de px obliga a renderizar filas nuevas en cada cuadro (cuadros de
+    // ~100 ms, se veía a saltos): salto directo a ~1.2 pantallas del top y solo se anima
+    // ese último tramo, a velocidad que el virtualizer aguanta.
+    const glide = Math.min(from, Math.round(window.innerHeight * 1.2));
+    if (from > glide) window.scrollTo(0, glide);
+    const duration = 450 + glide / 4; // ~650–750 ms
+    // El reloj arranca un cuadro después del salto: ese cuadro monta las filas de arriba
+    // y, si contaba, la animación empezaba ya atrasada y a tirones.
+    let start = 0;
+    let raf = 0;
+    const stop = () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("wheel", stop);
+      window.removeEventListener("touchstart", stop);
+    };
+    // Si la persona vuelve a hacer scroll a mitad de camino, manda ella.
+    window.addEventListener("wheel", stop, { passive: true });
+    window.addEventListener("touchstart", stop, { passive: true });
+    const tick = (now: number) => {
+      if (!start) {
+        start = now;
+        raf = requestAnimationFrame(tick);
+        return;
+      }
+      const p = Math.min(1, (now - start) / duration);
+      // Ease-in-out: arranca suave (mientras se montan filas) y frena al llegar.
+      const ease = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+      window.scrollTo(0, glide * (1 - ease));
+      if (p < 1) raf = requestAnimationFrame(tick);
+      else stop();
+    };
+    raf = requestAnimationFrame(tick);
   };
   return (
     <button
@@ -702,6 +739,10 @@ function LeaderboardTable({
     scrollMargin,
     // Filas de ~64px en móvil (dos líneas) y en escritorio (lugar + flecha).
     estimateSize: () => 64,
+    // Medidas por jugador, no por índice: al cambiar de tabla React reusa el nodo de un
+    // jugador (key = player_id) en otro índice sin volver a medirlo, y ese índice se
+    // quedaba con la altura estimada (filas sueltas más altas).
+    getItemKey: (i) => rows[i].player_id,
     overscan: 10,
   });
 
@@ -920,7 +961,9 @@ function LeaderboardTable({
                   }`}
                 >
                   {/* Desktop */}
-                  <div className={`hidden @3xl:grid ${GRID_DESKTOP} items-center gap-3 px-4 py-3`}>
+                  <div
+                    className={`hidden @3xl:grid ${GRID_DESKTOP} min-h-16 items-center gap-3 px-4 py-3`}
+                  >
                     <RankCell
                       rank={rank}
                       delta={r.rank_delta}
@@ -952,7 +995,9 @@ function LeaderboardTable({
                     </span>
                   </div>
                   {/* Mobile: dos líneas, para comparar sin abrir el perfil */}
-                  <div className={`grid @3xl:hidden ${GRID_MOBILE} items-center gap-3 px-4 py-3`}>
+                  <div
+                    className={`grid @3xl:hidden ${GRID_MOBILE} min-h-16 items-center gap-3 px-4 py-3`}
+                  >
                     <RankCell
                       rank={rank}
                       delta={r.rank_delta}
@@ -973,17 +1018,22 @@ function LeaderboardTable({
                         {[
                           `${r.tournaments_played} ${r.tournaments_played === 1 ? "torneo" : "torneos"}`,
                           `${r.tournaments_won} ${r.tournaments_won === 1 ? "ganado" : "ganados"}`,
-                          // OMW decide los empates: también en celular.
-                          `OMW ${omwFor(r)}%`,
                           city,
                         ]
                           .filter(Boolean)
                           .join(" · ")}
                       </p>
                     </div>
-                    <span className="text-right font-mono-stat text-base font-semibold text-foreground">
-                      {r.points.toLocaleString("es-MX")}
-                    </span>
+                    {/* OMW decide los empates: va bajo los puntos, en la columna que nunca
+                        se corta (en la segunda línea quedaba truncado). */}
+                    <div className="text-right leading-tight">
+                      <span className="block font-mono-stat text-base font-semibold text-foreground">
+                        {r.points.toLocaleString("es-MX")}
+                      </span>
+                      <span className="block font-mono-stat text-xs text-foreground-secondary">
+                        OMW {omwFor(r)}%
+                      </span>
+                    </div>
                   </div>
                 </Link>
               );

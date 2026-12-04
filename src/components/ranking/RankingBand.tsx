@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 
@@ -27,11 +27,15 @@ function fmtPts(n: number): string {
   return Number(n.toFixed(2)).toLocaleString("es-MX", { maximumFractionDigits: 2 });
 }
 
-/** Cuenta de 0 a `target` una sola vez (ease-out exponencial); sin animar, devuelve el valor. */
-function useCountUp(target: number, animate: boolean, delayMs: number): number {
-  const [value, setValue] = useState(animate ? 0 : target);
+/** Cuenta hacia `target` (ease-out exponencial): desde 0 en la entrada y desde el valor
+ *  mostrado cuando cambia (otro mes, mensual ↔ general). Sin animar, devuelve el valor. */
+function useCountUp(target: number, fromZero: boolean, enabled: boolean, delayMs: number): number {
+  const [value, setValue] = useState(fromZero && enabled ? 0 : target);
+  const shown = useRef(value);
+  shown.current = value;
   useEffect(() => {
-    if (!animate) {
+    const from = shown.current;
+    if (!enabled || from === target) {
       setValue(target);
       return;
     }
@@ -39,12 +43,12 @@ function useCountUp(target: number, animate: boolean, delayMs: number): number {
     const start = performance.now() + delayMs;
     const tick = (now: number) => {
       const p = Math.min(1, Math.max(0, (now - start) / 600));
-      setValue(p === 1 ? target : Math.round(target * (1 - Math.pow(2, -10 * p))));
+      setValue(p === 1 ? target : Math.round(from + (target - from) * (1 - Math.pow(2, -10 * p))));
       if (p < 1) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [target, animate, delayMs]);
+  }, [target, enabled, delayMs]);
   return value;
 }
 
@@ -84,39 +88,53 @@ function PodiumCell({
   index: number;
   intro: boolean;
 }) {
+  const reduced = useReducedMotion();
   const delay = index * 0.09;
-  const points = useCountUp(row.points, intro, delay * 1000);
+  const points = useCountUp(row.points, intro, !reduced, delay * 1000);
   return (
     <motion.li
+      className="relative overflow-hidden"
       initial={intro ? { opacity: 0, y: 10 } : false}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, delay, ease: EASE_OUT_EXPO }}
     >
-      <Link
-        to="/players/$playerTag"
-        params={{ playerTag: row.geek_tag }}
-        className="flex flex-col items-center gap-2 p-3 text-center transition hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary @3xl:flex-row @3xl:gap-3 @3xl:p-4 @3xl:text-left @5xl:gap-4 @5xl:p-5"
-      >
-        <LeaderArt leader={leader} tag={row.geek_tag} />
-        <div className="w-full min-w-0 @3xl:w-auto">
-          <div className="min-w-0">
-            <span
-              className={`font-mono-stat text-3xl font-bold leading-none @3xl:text-4xl @5xl:text-5xl ${PODIUM_TEXT[index]}`}
-            >
-              <span className="sr-only">Lugar </span>
-              {row.rank_position}
-            </span>
-            {/* En celular la celda mide ~110px: el tag parte en 2 líneas en vez de cortarse
+      {/* Si cambia quién ocupa el lugar, el anterior sale hacia abajo y el nuevo sube.
+          Si es el mismo jugador, solo se mueven los puntos. */}
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.div
+          key={row.player_id}
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -16 }}
+          transition={{ duration: 0.45, delay: delay * 0.6, ease: EASE_OUT_EXPO }}
+        >
+          <Link
+            to="/players/$playerTag"
+            params={{ playerTag: row.geek_tag }}
+            className="flex flex-col items-center gap-2 p-3 text-center transition hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary @3xl:flex-row @3xl:gap-3 @3xl:p-4 @3xl:text-left @5xl:gap-4 @5xl:p-5"
+          >
+            <LeaderArt leader={leader} tag={row.geek_tag} />
+            <div className="w-full min-w-0 @3xl:w-auto">
+              <div className="min-w-0">
+                <span
+                  className={`font-mono-stat text-3xl font-bold leading-none @3xl:text-4xl @5xl:text-5xl ${PODIUM_TEXT[index]}`}
+                >
+                  <span className="sr-only">Lugar </span>
+                  {row.rank_position}
+                </span>
+                {/* En celular la celda mide ~110px: el tag parte en 2 líneas en vez de cortarse
                 (cortado, "SombraGG64" y "SombraGG84" se leían igual). */}
-            <p className="mt-1 line-clamp-2 text-xs font-semibold text-foreground [overflow-wrap:anywhere] @3xl:mt-2 @3xl:line-clamp-1 @3xl:text-base @5xl:text-lg">
-              {row.geek_tag}
-            </p>
-          </div>
-          <p className="mt-0.5 font-mono-stat text-sm text-foreground-secondary">
-            {fmtPts(points)} pts
-          </p>
-        </div>
-      </Link>
+                <p className="mt-1 line-clamp-2 text-xs font-semibold text-foreground [overflow-wrap:anywhere] @3xl:mt-2 @3xl:line-clamp-1 @3xl:text-base @5xl:text-lg">
+                  {row.geek_tag}
+                </p>
+              </div>
+              <p className="mt-0.5 font-mono-stat text-sm text-foreground-secondary">
+                {fmtPts(points)} pts
+              </p>
+            </div>
+          </Link>
+        </motion.div>
+      </AnimatePresence>
     </motion.li>
   );
 }
@@ -280,9 +298,11 @@ export function RankingBand({
         ))}
       </ol>
 
-      <div className="grid gap-5 border-t border-border p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-8 sm:p-5">
+      <div className="grid gap-4 border-t border-border px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-8 sm:p-5">
         {audience !== "staff" && (
-          <div className="sm:min-h-[84px]">
+          // Visitante en celular: sin pitch (el header ya trae "Crear cuenta") para que
+          // las primeras filas de la tabla entren en la primera pantalla.
+          <div className={`sm:min-h-[84px] ${audience === "visitor" ? "hidden sm:block" : ""}`}>
             {audienceLoading ? (
               <div className="space-y-2" aria-hidden="true">
                 <div className="h-3 w-32 animate-pulse rounded bg-white/[0.06]" />
@@ -303,7 +323,8 @@ export function RankingBand({
                 </p>
                 <Link
                   to="/signup"
-                  className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:min-h-9"
+                  // Neutro: el "Crear cuenta" cian del header es la única acción principal.
+                  className="inline-flex min-h-11 items-center justify-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:min-h-9"
                 >
                   Crear cuenta
                 </Link>
@@ -311,20 +332,30 @@ export function RankingBand({
             )}
           </div>
         )}
+        {/* En celular, una sola línea "241 Jugadores · 52 Tiendas · 191 Torneos": apiladas
+            empujaban la tabla fuera de la primera pantalla. */}
         <dl
-          className={`grid grid-cols-3 gap-4 sm:flex sm:gap-x-8 ${
+          className={`flex flex-wrap gap-x-4 gap-y-1 sm:gap-x-8 ${
             audience === "staff" ? "sm:col-span-2" : ""
           }`}
         >
-          {[
-            ["Jugadores", stats.players],
-            ["Tiendas", stats.stores],
-            [stats.tournamentsLabel, stats.tournaments],
-          ].map(([label, value]) => (
-            <div key={label as string}>
-              <dt className="text-xs text-foreground-subtle">{label}</dt>
-              <dd className="font-mono-stat text-lg font-semibold text-foreground">
-                {(value as number).toLocaleString("es-MX")}
+          {(
+            [
+              ["Jugadores", "Jugadores", stats.players],
+              ["Tiendas", "Tiendas", stats.stores],
+              [stats.tournamentsLabel, "Torneos", stats.tournaments],
+            ] as const
+          ).map(([label, short, value]) => (
+            <div
+              key={label}
+              className="flex flex-row-reverse items-baseline justify-end gap-1.5 sm:block"
+            >
+              <dt className="text-sm text-foreground-secondary sm:text-xs sm:text-foreground-subtle">
+                <span className="sm:hidden">{short}</span>
+                <span className="hidden sm:inline">{label}</span>
+              </dt>
+              <dd className="font-mono-stat text-sm font-semibold text-foreground sm:text-lg">
+                {value.toLocaleString("es-MX")}
               </dd>
             </div>
           ))}
