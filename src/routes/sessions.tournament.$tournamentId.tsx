@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
+import { LoginLink } from "@/components/auth/auth-ui";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -169,12 +170,11 @@ function SessionDetailPage() {
     return (
       <main className="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center px-4 text-center">
         <h1 className="text-2xl font-bold text-foreground">Debes iniciar sesión</h1>
-        <Link
-          to="/login"
+        <LoginLink
           className={`mt-6 inline-flex min-h-11 items-center rounded-md bg-primary px-6 text-sm font-semibold text-primary-foreground ${FOCUS_RING}`}
         >
           Iniciar sesión
-        </Link>
+        </LoginLink>
       </main>
     );
   }

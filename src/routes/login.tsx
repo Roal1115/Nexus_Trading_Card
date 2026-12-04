@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -21,34 +21,53 @@ import {
   fieldProps,
 } from "@/components/auth/auth-ui";
 
+/** Solo rutas internas ("/algo"): nunca "//otro-sitio" ni URLs absolutas (open redirect). */
+function safeRedirect(value: unknown): string | undefined {
+  return typeof value === "string" && /^\/(?![/\\])/.test(value) ? value : undefined;
+}
+
 export const Route = createFileRoute("/login")({
   head: () => ({ meta: [{ title: "Iniciar sesión — Nexus" }] }),
+  // `redirect`: a dónde volver tras entrar (p. ej. el torneo donde iba a marcar interés).
+  validateSearch: (search: Record<string, unknown>): { redirect?: string } => ({
+    redirect: safeRedirect(search.redirect),
+  }),
   component: LoginPage,
 });
 
 // Traduce mensajes comunes de Supabase Auth al español (MX)
 function translateAuthError(msg: string): string {
   const m = msg.toLowerCase();
-  if (m.includes("invalid login credentials") || m.includes("invalid_credentials"))
-    return "Contraseña incorrecta. Intenta de nuevo";
-  if (m.includes("user not found") || m.includes("no user"))
-    return "No encontramos una cuenta con ese correo";
+  // Cuenta inexistente y contraseña incorrecta dicen lo mismo: no se revela qué cuentas existen.
+  if (
+    m.includes("invalid login credentials") ||
+    m.includes("invalid_credentials") ||
+    m.includes("user not found") ||
+    m.includes("no user")
+  )
+    return "El Nexus Tag o correo y la contraseña no coinciden.";
   if (m.includes("email not confirmed")) return "Debes verificar tu correo antes de entrar";
   if (m.includes("banned"))
-    return "Tu cuenta aún no está activa. Si registraste una tienda, sigue en revisión.";
+    return "Tu cuenta no está activa por ahora. Si crees que es un error, contacta al staff del circuito.";
   if (m.includes("invalid email")) return "Ingresa un correo electrónico válido";
   if (m.includes("already registered") || m.includes("user already"))
     return "Este correo ya tiene una cuenta. ¿Quieres iniciar sesión?";
   if (m.includes("rate limit") || m.includes("too many"))
-    return "Demasiados intentos. Espera un momento e intenta de nuevo";
+    return "Demasiados intentos. Espera un minuto e intenta de nuevo";
   if (m.includes("network") || m.includes("fetch"))
-    return "Ocurrió un error. Verifica tu conexión e intenta de nuevo";
-  return "Ocurrió un error. Verifica tu conexión e intenta de nuevo";
+    return "No pudimos conectar. Verifica tu conexión e intenta de nuevo";
+  return "No pudimos iniciar sesión. Intenta de nuevo en un momento";
 }
 
 function LoginPage() {
   const navigate = useNavigate();
+  const { redirect } = Route.useSearch();
   const { authResolved, session, role, loading: roleLoading } = useNexusRole();
+  // Tras entrar: de vuelta a donde estaba, o a su panel según el rol.
+  const goHome = (r: Parameters<typeof homeRouteForRole>[0]) =>
+    redirect
+      ? navigate({ href: redirect, replace: true })
+      : navigate({ to: homeRouteForRole(r), replace: true });
   const doLogin = useServerFn(loginWithIdentifier);
   const doResend = useServerFn(resendConfirmation);
   const doReset = useServerFn(sendPasswordReset);
@@ -56,7 +75,6 @@ function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [cooldown, setCooldown] = useState(false);
   // Email enmascarado (j*****@gmail.com) — el email real nunca llega al cliente
   const [needsConfirm, setNeedsConfirm] = useState<string | null>(null);
   const [forgotMode, setForgotMode] = useState(false);
@@ -71,19 +89,15 @@ function LoginPage() {
     // sabemos si hay sesión, pero `role` se resuelve después con el fetch
     // de `player` — redirigir antes de eso mandaba a admins/organizadores
     // a /dashboard porque role todavía era null.
-    if (authResolved && session && !roleLoading) {
-      navigate({ to: homeRouteForRole(role), replace: true });
-    }
-  }, [authResolved, session, roleLoading, role, navigate]);
+    if (authResolved && session && !roleLoading) goHome(role);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- goHome solo depende de redirect/navigate
+  }, [authResolved, session, roleLoading, role, redirect, navigate]);
 
-  const startCooldown = () => {
-    setCooldown(true);
-    setTimeout(() => setCooldown(false), 3000);
-  };
-
+  // Sin bloqueo de 3 s en el cliente: dejaba "Entrar" gris sin explicar por qué (también
+  // tras un login correcto). Los reintentos los limita el servidor con su propio mensaje.
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (loading || cooldown) return;
+    if (loading) return;
     setLoading(true);
     setNeedsConfirm(null);
     setFormError(null);
@@ -92,12 +106,9 @@ function LoginPage() {
       data: { identifier: identifier.trim(), password },
     }).catch(() => ({ ok: false, code: "error", message: "network" }));
     setLoading(false);
-    startCooldown();
 
     if (!res.ok) {
-      if (res.code === "not_found") {
-        setFormError("No encontramos una cuenta con ese correo o Nexus Tag.");
-      } else if (res.code === "unconfirmed") {
+      if (res.code === "unconfirmed") {
         setNeedsConfirm(res.masked_email ?? "tu correo");
       } else {
         setFormError(translateAuthError(res.message ?? ""));
@@ -113,7 +124,7 @@ function LoginPage() {
     }
 
     toast.success("¡Bienvenido de vuelta!");
-    navigate({ to: homeRouteForRole(res.role ?? null) });
+    goHome(res.role ?? null);
   };
 
   const resend = async () => {
@@ -123,7 +134,7 @@ function LoginPage() {
 
   const sendReset = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (loading || cooldown) return;
+    if (loading) return;
     setLoading(true);
     await doReset({
       data: {
@@ -132,7 +143,6 @@ function LoginPage() {
       },
     }).catch(() => {});
     setLoading(false);
-    startCooldown();
     // Respuesta idéntica exista o no la cuenta: sin señal de enumeración.
     setResetSent(true);
   };
@@ -225,15 +235,7 @@ function LoginPage() {
           </Field>
 
           {!forgotMode && (
-            <Field
-              id="login-pass"
-              label="Contraseña"
-              aside={
-                <button type="button" onClick={() => setMode(true)} className={TEXT_LINK}>
-                  ¿La olvidaste?
-                </button>
-              }
-            >
+            <Field id="login-pass" label="Contraseña">
               <PasswordInput
                 {...fieldProps("login-pass")}
                 show={showPass}
@@ -243,12 +245,19 @@ function LoginPage() {
                 required
                 autoComplete="current-password"
               />
+              {/* Después del campo y no junto a la etiqueta: con Tab, del Nexus Tag se
+                  pasa directo a la contraseña en vez de caer en este enlace. */}
+              <div className="mt-1.5 flex justify-end">
+                <button type="button" onClick={() => setMode(true)} className={TEXT_LINK}>
+                  ¿Olvidaste tu contraseña?
+                </button>
+              </div>
             </Field>
           )}
 
           {formError && <FormError>{formError}</FormError>}
 
-          <button type="submit" disabled={loading || cooldown} className={`${BTN_PRIMARY} w-full`}>
+          <button type="submit" disabled={loading} className={`${BTN_PRIMARY} w-full`}>
             {loading && <Loader2 size={16} aria-hidden="true" className="animate-spin" />}
             {forgotMode
               ? loading

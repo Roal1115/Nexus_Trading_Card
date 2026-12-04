@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { LoginLink } from "@/components/auth/auth-ui";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -316,9 +317,7 @@ function SessionsPage() {
           <p className="mt-2 text-sm text-foreground-secondary">
             Inicia sesión para ver y crear tus partidas.
           </p>
-          <Link to="/login" className={`${BTN_PRIMARY} mt-5`}>
-            Iniciar sesión
-          </Link>
+          <LoginLink className={`${BTN_PRIMARY} mt-5`}>Iniciar sesión</LoginLink>
         </div>
       </main>
     );

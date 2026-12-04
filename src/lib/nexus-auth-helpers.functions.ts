@@ -62,7 +62,9 @@ export const loginWithIdentifier = createServerFn({ method: "POST" })
 
     const email = await resolveEmail(data.identifier.trim());
     if (!email) {
-      return { ok: false as const, code: "not_found" as const };
+      // Misma respuesta que una contraseña incorrecta: el login no confirma qué
+      // Nexus Tags o correos tienen cuenta (igual que sendPasswordReset).
+      return { ok: false as const, code: "error" as const, message: "Invalid login credentials" };
     }
 
     const auth = getAuthClient();
@@ -147,8 +149,6 @@ export const sendPasswordReset = createServerFn({ method: "POST" })
       return { ok: true as const };
     }
     const auth = getAuthClient();
-    await auth.auth
-      .resetPasswordForEmail(email, { redirectTo })
-      .catch(() => {});
+    await auth.auth.resetPasswordForEmail(email, { redirectTo }).catch(() => {});
     return { ok: true as const };
   });
