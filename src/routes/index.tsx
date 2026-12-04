@@ -1,9 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, Search } from "lucide-react";
 import { toast } from "sonner";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { useHidesOthersDecks, useNexusRole } from "@/hooks/use-nexus-role";
 
 import { useQuery } from "@tanstack/react-query";
@@ -168,9 +168,10 @@ function LeaderboardPage() {
   const period: Period = urlSearch.period ?? "monthly";
   const { activeTcg } = useTCG();
 
-  // Sin filtros, la Tabla Mensual de un jugador abre en su región. No se escribe
-  // en la URL: "zone=all" guarda que eligió ver todo y un link explícito no cambia.
-  const autoRegion = period === "monthly" && !urlSearch.zone && !urlSearch.store;
+  // Sin filtros, el ranking de un jugador abre en su región, en los dos periodos (cambiar
+  // de periodo no debe cambiar el alcance). No se escribe en la URL: "zone=all" guarda
+  // que eligió ver todo y un link explícito no cambia.
+  const autoRegion = !urlSearch.zone && !urlSearch.store;
   const fetchDefaultRegion = useServerFn(getMyDefaultRegion);
   const defaultRegionQuery = useQuery({
     queryKey: ["my-default-region", viewer?.id, activeTcg?.id],
@@ -195,6 +196,8 @@ function LeaderboardPage() {
         return next;
       },
       replace,
+      // La tabla vive en el scroll de la página: filtrar o teclear no debe mandarte arriba.
+      resetScroll: false,
     });
 
   // Las regiones dependen de la zona: al cambiarla, la región elegida ya no aplica.
@@ -281,14 +284,24 @@ function LeaderboardPage() {
   const filteredMonthly = useMemo(() => applySearch(monthly), [monthly, search]);
   const filteredSemestral = useMemo(() => applySearch(semestral), [semestral, search]);
 
-  const selectedStore = stores.find((s) => s.id === storeId);
+  // La Tabla General no se filtra por tienda: ahí la tienda de la URL no cuenta.
+  const selectedStore = period === "monthly" ? stores.find((s) => s.id === storeId) : undefined;
 
   // Filtros avanzados: abiertos solo si ya hay alguno aplicado; el conteo vive en el botón.
   const activeFilterCount =
     (zone !== ALL ? 1 : 0) +
     (region !== ALL ? 1 : 0) +
-    (storeId !== ALL ? 1 : 0) +
+    (selectedStore ? 1 : 0) +
     (month !== ALL ? 1 : 0);
+  // La búsqueda solo mira el alcance actual: si hay zona o tienda, se ofrece buscar en todo el país.
+  const geoScoped = zone !== ALL || !!selectedStore;
+  const searchEverywhere = () =>
+    patchSearch({
+      zone: viewer ? ALL_ZONES_PARAM : undefined,
+      region: undefined,
+      store: undefined,
+    });
+  const searchScope = selectedStore?.name ?? (region !== ALL ? region : zone);
   const [filtersOpen, setFiltersOpen] = useState(
     () =>
       !!(
@@ -383,7 +396,7 @@ function LeaderboardPage() {
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar Nexus Tag…"
+                placeholder={geoScoped ? `Buscar en ${searchScope}…` : "Buscar Nexus Tag…"}
                 aria-label="Buscar jugador por Nexus Tag"
                 className="min-h-11 w-full rounded-md border border-border bg-transparent py-2 pl-9 pr-3 text-sm text-foreground outline-none transition placeholder:text-foreground-subtle focus:border-primary focus:ring-1 focus:ring-primary md:min-h-9"
               />
@@ -437,18 +450,20 @@ function LeaderboardPage() {
                   ]}
                 />
               )}
-              <PillSelect
-                label="Tienda"
-                value={storeId}
-                onChange={setStoreId}
-                options={[
-                  { value: ALL, label: "Todas las tiendas" },
-                  ...visibleStores.map((s) => ({
-                    value: s.id,
-                    label: `${s.name}${s.city ? ` — ${s.city}` : ""}`,
-                  })),
-                ]}
-              />
+              {period === "monthly" && (
+                <PillSelect
+                  label="Tienda"
+                  value={storeId}
+                  onChange={setStoreId}
+                  options={[
+                    { value: ALL, label: "Todas las tiendas" },
+                    ...visibleStores.map((s) => ({
+                      value: s.id,
+                      label: `${s.name}${s.city ? ` — ${s.city}` : ""}`,
+                    })),
+                  ]}
+                />
+              )}
               <PillSelect
                 label="Mes"
                 value={month}
@@ -466,7 +481,7 @@ function LeaderboardPage() {
           title={period === "semestral" ? "Tabla General" : "Tabla Mensual"}
           note={
             period === "semestral"
-              ? "Puntos acumulados de la temporada · no se filtra por tienda"
+              ? `Puntos acumulados de ${semesterLbl || "la temporada"} · no se filtra por tienda`
               : "Puntos de los torneos del mes"
           }
           rows={shownRows}
@@ -475,7 +490,11 @@ function LeaderboardPage() {
           error={boardQuery.isError}
           onRetry={() => boardQuery.refetch()}
           myNexusTag={myNexusTag}
+          stickyTop={viewer ? "top-16 md:top-0" : "top-16"}
+          showDelta={period === "monthly"}
           search={search}
+          scopeLabel={scopeLabel}
+          onSearchEverywhere={geoScoped ? searchEverywhere : undefined}
           onClearSearch={() => setSearch("")}
           onReset={resetFilters}
           canReset={canReset}
@@ -489,11 +508,44 @@ function LeaderboardPage() {
             </div>
           </div>
         )}
+        <BackToTop />
       </main>
       <aside className="hidden xl:block">
         {!isStaff && <AdVertical sponsor={activeSponsor} />}
       </aside>
     </div>
+  );
+}
+
+// Con la tabla en el scroll de la página (cientos de jugadores), un toque regresa arriba.
+// Aparece después de bajar una pantalla; en celular queda sobre la barra inferior.
+function BackToTop() {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setShown(window.scrollY > window.innerHeight);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  const goTop = () => {
+    // Salto instantáneo: el virtualizer corrige el scroll al medir filas y cortaba el suave.
+    window.scrollTo({ top: 0 });
+    // El botón se oculta arriba: el foco pasa a la búsqueda en vez de perderse.
+    document.querySelector<HTMLInputElement>('input[type="search"]')?.focus({
+      preventScroll: true,
+    });
+  };
+  return (
+    <button
+      type="button"
+      onClick={goTop}
+      aria-label="Volver arriba"
+      className={`fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-40 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-foreground shadow-[0_4px_12px_rgba(0,0,0,0.4)] transition-[opacity,visibility,background-color] duration-200 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 md:bottom-6 md:right-6 ${
+        shown ? "visible opacity-100" : "invisible opacity-0"
+      }`}
+    >
+      <ArrowUp size={18} aria-hidden="true" />
+    </button>
   );
 }
 
@@ -518,7 +570,7 @@ function RankDelta({ delta }: { delta: number | null }) {
       }`}
     >
       <Arrow size={12} aria-hidden="true" className="shrink-0" />
-      {n}
+      <span aria-hidden="true">{n}</span>
       <span className="sr-only">
         {up ? "Subió" : "Bajó"} {n} {n === 1 ? "lugar" : "lugares"}
       </span>
@@ -530,10 +582,12 @@ function RankCell({
   rank,
   delta,
   podium,
+  showDelta,
 }: {
   rank: number;
   delta: number | null;
   podium: boolean;
+  showDelta: boolean;
 }) {
   return (
     <div className="flex flex-col items-start gap-1 leading-none">
@@ -544,7 +598,7 @@ function RankCell({
       >
         {rank}
       </span>
-      <RankDelta delta={delta} />
+      {showDelta && <RankDelta delta={delta} />}
     </div>
   );
 }
@@ -557,7 +611,7 @@ function MeBadge() {
   );
 }
 
-function ColumnHelp() {
+function ColumnHelp({ showDelta }: { showDelta: boolean }) {
   return (
     <details className="border-b border-border px-4 text-xs text-foreground-secondary">
       <summary className="flex min-h-11 cursor-pointer items-center font-medium hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 md:min-h-9">
@@ -579,13 +633,15 @@ function ColumnHelp() {
             puntos, va arriba el de mayor OMW.
           </dd>
         </div>
-        <div>
-          <dt className="font-semibold text-foreground">Flecha junto al lugar</dt>
-          <dd>
-            Lugares que subiste o bajaste frente al mes anterior. “Nuevo” = no jugaste el mes
-            anterior.
-          </dd>
-        </div>
+        {showDelta && (
+          <div>
+            <dt className="font-semibold text-foreground">Flecha junto al lugar</dt>
+            <dd>
+              Lugares que subiste o bajaste frente al mes anterior. “Nuevo” = no jugaste el mes
+              anterior.
+            </dd>
+          </div>
+        )}
       </dl>
     </details>
   );
@@ -600,7 +656,11 @@ function LeaderboardTable({
   error,
   onRetry,
   myNexusTag,
+  stickyTop,
+  showDelta,
   search,
+  scopeLabel,
+  onSearchEverywhere,
   onClearSearch,
   onReset,
   canReset,
@@ -613,39 +673,72 @@ function LeaderboardTable({
   error: boolean;
   onRetry: () => void;
   myNexusTag?: string | null;
+  /** Clase `top-*` del encabezado de columnas: queda pegado justo bajo el header de la app. */
+  stickyTop: string;
+  showDelta: boolean;
   search?: string;
+  scopeLabel: string;
+  onSearchEverywhere?: () => void;
   onClearSearch?: () => void;
   onReset?: () => void;
   canReset?: boolean;
 }) {
   const omwFor = (r: Row) => r.omw_percentage ?? 0;
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
-  const virtualizer = useVirtualizer({
+  // La lista usa el scroll de la página, no uno propio: en celular el scroll anidado
+  // atrapaba el dedo. scrollMargin = dónde empieza la lista en el documento; se recalcula
+  // en cada render (el virtualizer re-renderiza al hacer scroll, así que se corrige solo).
+  const [scrollMargin, setScrollMargin] = useState(0);
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const m = el.getBoundingClientRect().top + window.scrollY;
+    if (Math.abs(m - scrollMargin) > 1) setScrollMargin(m);
+  });
+
+  const virtualizer = useWindowVirtualizer({
     count: rows.length,
-    getScrollElement: () => scrollRef.current,
-    // Filas de dos líneas en móvil (~64px) y de una en escritorio (~56px).
-    estimateSize: () => (typeof window !== "undefined" && window.innerWidth < 768 ? 64 : 56),
+    scrollMargin,
+    // Filas de ~64px en móvil (dos líneas) y en escritorio (lugar + flecha).
+    estimateSize: () => 64,
     overscan: 10,
   });
 
   const myRowIndex = myNexusTag ? rows.findIndex((r) => r.geek_tag === myNexusTag) : -1;
   const scrollToMe = () => {
     if (myRowIndex < 0) return;
-    virtualizer.scrollToIndex(myRowIndex, { align: "center", behavior: "smooth" });
+    // Salto directo: el scroll suave no es confiable con filas medidas dinámicamente.
+    virtualizer.scrollToIndex(myRowIndex, { align: "center" });
 
-    // Flash highlight después del scroll
-    setTimeout(() => {
-      const el = scrollRef.current?.querySelector(`[data-index="${myRowIndex}"]`);
-      if (el) {
-        el.classList.add("ring-2", "ring-primary", "ring-inset");
-        setTimeout(() => el.classList.remove("ring-2", "ring-primary", "ring-inset"), 1200);
+    // La fila puede tardar un frame en renderizarse: se reintenta hasta ~2.5 s.
+    // Recibe el foco (no solo el destello) para que teclado y lector de pantalla la sigan.
+    let tries = 0;
+    const flash = () => {
+      const el = listRef.current?.querySelector<HTMLElement>(`[data-index="${myRowIndex}"]`);
+      if (!el) {
+        if (++tries < 8) setTimeout(flash, 250);
+        return;
       }
-    }, 500);
+      el.focus({ preventScroll: true });
+      el.classList.add("ring-2", "ring-primary", "ring-inset");
+      setTimeout(() => el.classList.remove("ring-2", "ring-primary", "ring-inset"), 1200);
+    };
+    setTimeout(flash, 500);
   };
 
+  // Tras "Buscar en todo el país", el foco va al primer resultado en cuanto aparece.
+  const focusFirstRow = useRef(false);
+  useEffect(() => {
+    if (!focusFirstRow.current || loading || rows.length === 0) return;
+    focusFirstRow.current = false;
+    listRef.current?.querySelector<HTMLElement>('[data-index="0"]')?.focus();
+  }, [rows, loading]);
+
   return (
-    <section className="@container flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card">
+    // overflow-clip (no hidden): recorta las esquinas sin crear un contenedor de scroll,
+    // así el encabezado de columnas puede ser sticky contra la página.
+    <section className="@container flex h-full flex-col overflow-clip rounded-xl border border-border bg-card">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
         <div className="min-w-0">
           <h2 className="text-lg font-semibold text-foreground">{title}</h2>
@@ -667,7 +760,7 @@ function LeaderboardTable({
         </div>
       </header>
 
-      <ColumnHelp />
+      <ColumnHelp showDelta={showDelta} />
 
       {error && (
         <div
@@ -684,32 +777,31 @@ function LeaderboardTable({
         </div>
       )}
 
-      {/* Header fijo */}
-      <div
-        className={`hidden @3xl:grid ${GRID_DESKTOP} gap-3 overflow-hidden border-b border-border bg-background/60 px-4 py-2 text-xs font-semibold text-foreground-subtle [scrollbar-gutter:stable]`}
-      >
-        <div>Lugar</div>
-        <div>Jugador</div>
-        <div>Ciudad</div>
-        <div className="text-right">Puntos</div>
-        <div className="text-right">Torneos</div>
-        <div className="text-right">Ganados</div>
-        <div className="text-right">OMW %</div>
-      </div>
+      {/* Encabezado de columnas: se queda pegado bajo el header de la app al bajar */}
+      <div className={`sticky ${stickyTop} z-10 bg-card`}>
+        <div
+          className={`hidden @3xl:grid ${GRID_DESKTOP} gap-3 border-b border-border bg-background/60 px-4 py-2 text-xs font-semibold text-foreground-subtle`}
+        >
+          <div>Lugar</div>
+          <div>Jugador</div>
+          <div>Ciudad</div>
+          <div className="text-right">Puntos</div>
+          <div className="text-right">Torneos</div>
+          <div className="text-right">Ganados</div>
+          <div className="text-right">OMW %</div>
+        </div>
 
-      <div
-        className={`grid @3xl:hidden ${GRID_MOBILE} gap-3 overflow-hidden border-b border-border bg-background/60 px-4 py-2 text-xs font-semibold text-foreground-subtle [scrollbar-gutter:stable]`}
-      >
-        <div>Lugar</div>
-        <div>Jugador</div>
-        <div className="text-right">Puntos</div>
+        <div
+          className={`grid @3xl:hidden ${GRID_MOBILE} gap-3 border-b border-border bg-background/60 px-4 py-2 text-xs font-semibold text-foreground-subtle`}
+        >
+          <div>Lugar</div>
+          <div>Jugador</div>
+          <div className="text-right">Puntos</div>
+        </div>
       </div>
 
       {/* Contenedor virtualizado */}
-      <div
-        ref={scrollRef}
-        className="max-h-[min(640px,70vh)] overflow-y-auto [scrollbar-gutter:stable]"
-      >
+      <div ref={listRef}>
         {loading ? (
           <div aria-busy="true">
             {Array.from({ length: 8 }).map((_, i) => (
@@ -741,20 +833,38 @@ function LeaderboardTable({
         ) : rows.length === 0 && !error ? (
           <div className="px-4 py-12 text-center">
             <p className="text-sm text-foreground">
-              {search
-                ? `No encontramos "${search}" en este ranking`
-                : "Sin resultados para estos filtros"}
+              {!search
+                ? "Sin resultados para estos filtros"
+                : onSearchEverywhere
+                  ? `No encontramos "${search}" en ${scopeLabel}`
+                  : `No encontramos "${search}" en este ranking`}
             </p>
             <p className="mt-1 text-xs text-foreground-subtle">
-              Prueba cambiando la zona, la región, la tienda o el mes
+              {!search
+                ? "Prueba cambiando la zona, la región, la tienda o el mes"
+                : onSearchEverywhere
+                  ? "Puede estar jugando en otra zona."
+                  : "Revisa cómo se escribe el Nexus Tag o cambia el mes."}
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
+              {search && onSearchEverywhere && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    focusFirstRow.current = true;
+                    onSearchEverywhere();
+                  }}
+                  className={`${BTN_OUTLINE} text-primary hover:text-primary`}
+                >
+                  Buscar en todo el país
+                </button>
+              )}
               {search && onClearSearch && (
                 <button type="button" onClick={onClearSearch} className={BTN_OUTLINE}>
                   Limpiar búsqueda
                 </button>
               )}
-              {canReset && onReset && (
+              {canReset && onReset && !(search && onSearchEverywhere) && (
                 <button type="button" onClick={onReset} className={BTN_OUTLINE}>
                   Restablecer filtros
                 </button>
@@ -769,11 +879,33 @@ function LeaderboardTable({
               const podium = rank > 0 && rank <= 3;
               const isMe = !!myNexusTag && r.geek_tag === myNexusTag;
               const city = r.city && r.city !== "—" ? r.city : null;
+              const n = Math.abs(r.rank_delta ?? 0);
+              const moved = !showDelta
+                ? null
+                : r.rank_delta === null
+                  ? "nuevo este mes"
+                  : r.rank_delta === 0
+                    ? "sin cambio de lugar"
+                    : `${r.rank_delta > 0 ? "subió" : "bajó"} ${n} ${n === 1 ? "lugar" : "lugares"}`;
+              // Sin esto el lector lee la fila como números sueltos ("45 136 EmilioNorte77 40 1 0").
+              const rowLabel = [
+                `Lugar ${rank}`,
+                moved,
+                `${r.geek_tag}${isMe ? " (tú)" : ""}`,
+                `${r.points.toLocaleString("es-MX")} puntos`,
+                `${r.tournaments_played} ${r.tournaments_played === 1 ? "torneo" : "torneos"}`,
+                `${r.tournaments_won} ${r.tournaments_won === 1 ? "ganado" : "ganados"}`,
+                `OMW ${omwFor(r)}%`,
+                city,
+              ]
+                .filter(Boolean)
+                .join(", ");
               return (
                 <Link
                   key={r.player_id}
                   to="/players/$playerTag"
                   params={{ playerTag: r.geek_tag }}
+                  aria-label={rowLabel}
                   data-index={virtualRow.index}
                   ref={virtualizer.measureElement as any}
                   style={{
@@ -781,7 +913,7 @@ function LeaderboardTable({
                     top: 0,
                     left: 0,
                     width: "100%",
-                    transform: `translateY(${virtualRow.start}px)`,
+                    transform: `translateY(${virtualRow.start - scrollMargin}px)`,
                   }}
                   className={`block border-b border-border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset ${
                     isMe ? "bg-primary/10 hover:bg-primary/15" : "hover:bg-white/5"
@@ -789,7 +921,12 @@ function LeaderboardTable({
                 >
                   {/* Desktop */}
                   <div className={`hidden @3xl:grid ${GRID_DESKTOP} items-center gap-3 px-4 py-3`}>
-                    <RankCell rank={rank} delta={r.rank_delta} podium={podium} />
+                    <RankCell
+                      rank={rank}
+                      delta={r.rank_delta}
+                      podium={podium}
+                      showDelta={showDelta}
+                    />
                     <div className="flex min-w-0 items-center gap-2">
                       <span
                         className={`truncate font-medium ${isMe ? "text-primary" : "text-foreground"}`}
@@ -816,7 +953,12 @@ function LeaderboardTable({
                   </div>
                   {/* Mobile: dos líneas, para comparar sin abrir el perfil */}
                   <div className={`grid @3xl:hidden ${GRID_MOBILE} items-center gap-3 px-4 py-3`}>
-                    <RankCell rank={rank} delta={r.rank_delta} podium={podium} />
+                    <RankCell
+                      rank={rank}
+                      delta={r.rank_delta}
+                      podium={podium}
+                      showDelta={showDelta}
+                    />
                     <div className="min-w-0">
                       <div className="flex min-w-0 items-center gap-2">
                         <span
@@ -827,10 +969,13 @@ function LeaderboardTable({
                         {isMe && <MeBadge />}
                       </div>
                       <p className="mt-0.5 truncate text-xs text-foreground-secondary">
+                        {/* Las cifras primero: si la línea se corta, que se corte la ciudad. */}
                         {[
-                          city,
                           `${r.tournaments_played} ${r.tournaments_played === 1 ? "torneo" : "torneos"}`,
                           `${r.tournaments_won} ${r.tournaments_won === 1 ? "ganado" : "ganados"}`,
+                          // OMW decide los empates: también en celular.
+                          `OMW ${omwFor(r)}%`,
+                          city,
                         ]
                           .filter(Boolean)
                           .join(" · ")}

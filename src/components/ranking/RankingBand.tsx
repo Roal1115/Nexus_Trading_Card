@@ -95,18 +95,20 @@ function PodiumCell({
       <Link
         to="/players/$playerTag"
         params={{ playerTag: row.geek_tag }}
-        className="flex items-center gap-3 p-3 transition hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary @3xl:p-4 @5xl:gap-4 @5xl:p-5"
+        className="flex flex-col items-center gap-2 p-3 text-center transition hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary @3xl:flex-row @3xl:gap-3 @3xl:p-4 @3xl:text-left @5xl:gap-4 @5xl:p-5"
       >
         <LeaderArt leader={leader} tag={row.geek_tag} />
-        <div className="min-w-0">
-          <div className="flex min-w-0 items-baseline gap-2 @3xl:block">
+        <div className="w-full min-w-0 @3xl:w-auto">
+          <div className="min-w-0">
             <span
               className={`font-mono-stat text-3xl font-bold leading-none @3xl:text-4xl @5xl:text-5xl ${PODIUM_TEXT[index]}`}
             >
               <span className="sr-only">Lugar </span>
               {row.rank_position}
             </span>
-            <p className="truncate font-semibold text-foreground @3xl:mt-2 @5xl:text-lg">
+            {/* En celular la celda mide ~110px: el tag parte en 2 líneas en vez de cortarse
+                (cortado, "SombraGG64" y "SombraGG84" se leían igual). */}
+            <p className="mt-1 line-clamp-2 text-xs font-semibold text-foreground [overflow-wrap:anywhere] @3xl:mt-2 @3xl:line-clamp-1 @3xl:text-base @5xl:text-lg">
               {row.geek_tag}
             </p>
           </div>
@@ -200,9 +202,12 @@ function BandSkeleton() {
       aria-busy="true"
       className="@container mb-5 overflow-hidden rounded-xl border border-border bg-card"
     >
-      <div className="grid grid-cols-1 divide-y divide-border @3xl:grid-cols-3 @3xl:divide-x @3xl:divide-y-0">
+      <div className="grid grid-cols-3 divide-x divide-border">
         {[0, 1, 2].map((i) => (
-          <div key={i} className="flex items-center gap-3 p-3 @3xl:p-4 @5xl:gap-4 @5xl:p-5">
+          <div
+            key={i}
+            className="flex flex-col items-center gap-2 p-3 @3xl:flex-row @3xl:p-4 @5xl:gap-4 @5xl:p-5"
+          >
             <div className="h-14 w-10 animate-pulse rounded-md bg-white/[0.06] @3xl:h-[90px] @3xl:w-16 @5xl:h-28 @5xl:w-20" />
             <div className="space-y-2">
               <div className="h-7 w-24 animate-pulse rounded bg-white/[0.06] @3xl:h-9" />
@@ -268,7 +273,8 @@ export function RankingBand({
       aria-label="Los tres primeros del ranking"
       className="@container mb-5 overflow-hidden rounded-xl border border-border bg-card"
     >
-      <ol className="grid grid-cols-1 divide-y divide-border @3xl:grid-cols-3 @3xl:divide-x @3xl:divide-y-0">
+      {/* Tres columnas también en celular: apiladas ocupaban toda la primera pantalla. */}
+      <ol className="grid grid-cols-3 divide-x divide-border">
         {top.map((row, i) => (
           <PodiumCell key={i} row={row} index={i} leader={leaders[row.player_id]} intro={intro} />
         ))}
