@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { LoginLink } from "@/components/auth/auth-ui";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -126,12 +127,9 @@ export function SlotRsvpPanel({
           {attending ? "Te interesa ir · Quitar" : "Me interesa ir"}
         </button>
       ) : (
-        <Link
-          to="/login"
-          className="block rounded-lg bg-primary py-3 text-center text-sm font-semibold text-primary-foreground"
-        >
+        <LoginLink className="block rounded-lg bg-primary py-3 text-center text-sm font-semibold text-primary-foreground">
           Inicia sesión para marcar que te interesa
-        </Link>
+        </LoginLink>
       )}
       {state === "open" && <p className="text-xs text-warning">{RSVP_NOTICE}</p>}
     </div>

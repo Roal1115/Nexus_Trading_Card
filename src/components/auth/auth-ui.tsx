@@ -1,6 +1,17 @@
 import type { InputHTMLAttributes, ReactNode } from "react";
+import { Link, useLocation } from "@tanstack/react-router";
 import { Eye, EyeOff } from "lucide-react";
 import { FOCUS_RING, INPUT, LABEL } from "@/components/stores/store-ui";
+
+/** Enlace a /login que, al entrar, regresa a la página actual (no al panel genérico). */
+export function LoginLink({ className, children }: { className?: string; children: ReactNode }) {
+  const here = useLocation({ select: (l) => l.href });
+  return (
+    <Link to="/login" search={{ redirect: here }} className={className}>
+      {children}
+    </Link>
+  );
+}
 
 /**
  * Marco de las pantallas de acceso (entrar, registro, revisar correo, nueva contraseña):

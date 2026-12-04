@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { LoginLink } from "@/components/auth/auth-ui";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -368,9 +369,7 @@ function SettingsPage() {
         <h1 className="text-2xl font-bold text-foreground">
           Inicia sesión para ver tu configuración
         </h1>
-        <Link to="/login" className={`${BTN_PRIMARY} mt-6`}>
-          Iniciar sesión
-        </Link>
+        <LoginLink className={`${BTN_PRIMARY} mt-6`}>Iniciar sesión</LoginLink>
       </main>
     );
   }
