@@ -1,22 +1,29 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { AnimatePresence, motion } from "framer-motion";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import {
   ArrowLeft,
   ShieldQuestion,
   AlertTriangle,
   BarChart3,
   Search,
+  ChevronDown,
   ChevronRight,
   X,
 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useNexusRole } from "@/hooks/use-nexus-role";
 import { getMyStats } from "@/lib/nexus-player.functions";
 import { myStatsGamesQuery, myStatsSourceQuery } from "@/lib/my-stats-queries";
 import { myDashboardQuery } from "@/lib/dashboard-queries";
 import { SkeletonBlock, SkeletonLine } from "@/components/ui/skeleton-loader";
-import { ChipGroup, FOCUS_RING, InlineError, SECTION } from "@/components/stores/store-ui";
+import { ChipGroup, FOCUS_RING, InlineError, SECTION, plural } from "@/components/stores/store-ui";
 import { shortLeaderName, setBadge } from "@/lib/leader-display";
 import { LeaderArtPicker } from "@/components/leaders/LeaderArtPicker";
 import type { DeckIdentifier } from "@/components/tournament-tracker/round-ui";
@@ -24,6 +31,13 @@ import { toast } from "sonner";
 
 export const Route = createFileRoute("/my-stats")({
   head: () => ({ meta: [{ title: "Mis Stats — Nexus" }] }),
+  // `vs`: leader rival que se está comparando; vive en la URL para compartir y para que Atrás lo cierre.
+  // `tab=preparar`: la pestaña "Preparar torneo"; `vs`: el leader rival que se compara ahí.
+  // Viven en la URL para compartir y para que Atrás regrese a la pestaña o cierre la comparación.
+  validateSearch: (s: Record<string, unknown>): { tab?: "preparar"; vs?: string } => ({
+    ...(s.tab === "preparar" ? { tab: "preparar" as const } : {}),
+    ...(typeof s.vs === "string" && s.vs ? { vs: s.vs } : {}),
+  }),
   component: StatsPage,
 });
 
@@ -420,7 +434,7 @@ function LeaderCard({
           className="text-sm font-semibold text-foreground"
         />
         <p className="text-xs text-foreground-subtle">
-          {stat.total_games} partidas · {stat.raw_win_rate}% WR
+          {plural(stat.total_games, "partida", "partidas")} · {stat.raw_win_rate}%
         </p>
         {stat.has_uncertain_data && (
           <div className="mt-1">
@@ -434,6 +448,16 @@ function LeaderCard({
 
 type HistoryRound = RoundHistory & { my_leader_name?: string; my_leader_id: string };
 
+// Sin acentos ni mayúsculas, para que "kaido" encuentre "Káido".
+const norm = (t: string) =>
+  t
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+const HISTORY_PREVIEW = 5;
+const MIN_BEST = 3;
+
 function RoundHistoryList({
   rounds,
   statsSource,
@@ -441,104 +465,234 @@ function RoundHistoryList({
   rounds: HistoryRound[];
   statsSource: StatsSource;
 }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? rounds : rounds.slice(0, HISTORY_PREVIEW);
   return (
-    <div className="divide-y divide-border">
-      {rounds.map((r, i) => {
-        const prev = rounds[i - 1];
-        const leaderChanged = i > 0 && r.my_leader_id !== prev.my_leader_id;
-        return (
-          <div key={i}>
-            {leaderChanged && r.my_leader_name && (
-              <p className="pb-1 pt-4 text-xs font-semibold text-foreground-secondary">
-                Con {r.my_leader_name}
-              </p>
-            )}
-            <div className="flex items-center justify-between py-2">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span
-                    className={`text-sm font-bold ${r.won_match ? "text-success" : "text-danger"}`}
-                  >
-                    {r.won_match ? "Victoria" : "Derrota"}
+    <>
+      <ul className="divide-y divide-border">
+        {shown.map((r, i) => (
+          <li key={i} className="flex items-start gap-3 py-2.5">
+            <span
+              role="img"
+              aria-label={r.won_match ? "Victoria" : "Derrota"}
+              className={`font-mono-stat w-4 flex-shrink-0 text-sm font-bold ${r.won_match ? "text-success" : "text-danger"}`}
+            >
+              {r.won_match ? "V" : "D"}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="text-sm text-foreground">vs {r.opponent_tag}</span>
+                {r.my_leader_name && (
+                  <span className="text-xs text-foreground-secondary">con {r.my_leader_name}</span>
+                )}
+                {r.is_pending ? (
+                  <span className="rounded border border-warning/30 px-1 text-xs text-warning">
+                    En espera del torneo
                   </span>
-                  <span className="text-sm text-foreground-secondary">vs {r.opponent_tag}</span>
-                  {r.is_pending ? (
+                ) : (
+                  r.status !== "confirmed" &&
+                  statsSource === "official" && (
                     <span className="rounded border border-warning/30 px-1 text-xs text-warning">
-                      En espera del torneo
+                      En proceso de vinculación
                     </span>
-                  ) : (
-                    r.status !== "confirmed" &&
-                    statsSource === "official" && (
-                      <span className="rounded border border-warning/30 px-1 text-xs text-warning">
-                        En proceso de vinculación
-                      </span>
-                    )
-                  )}
-                </div>
-                <div className="mt-0.5 flex items-center gap-2 text-xs text-foreground-subtle flex-wrap">
-                  <span>{r.store_name}</span>
-                  {r.tournament_date && (
-                    <>
-                      <span>·</span>
-                      <span>
-                        {new Date(r.tournament_date + "T12:00:00").toLocaleDateString("es-MX", {
-                          day: "numeric",
-                          month: "short",
-                          year: "numeric",
-                        })}
-                      </span>
-                    </>
-                  )}
-                  {r.turn_order && (
-                    <>
-                      <span>·</span>
-                      <span>{r.turn_order === "first" ? "Fui primero" : "Fui segundo"}</span>
-                    </>
-                  )}
-                  {r.won_die_roll !== null && (
-                    <>
-                      <span>·</span>
-                      <span>Dado: {r.won_die_roll ? "Yo" : "Oponente"}</span>
-                    </>
-                  )}
-                  <span>· R{r.round_number}</span>
-                </div>
-                {r.notes && (
-                  <p className="mt-1 text-xs italic text-foreground-subtle truncate max-w-xs">
-                    "{r.notes}"
-                  </p>
+                  )
                 )}
               </div>
+              <p className="mt-0.5 text-xs text-foreground-subtle">
+                {[
+                  r.tournament_date &&
+                    new Date(r.tournament_date + "T12:00:00").toLocaleDateString("es-MX", {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                    }),
+                  r.store_name,
+                  r.turn_order && (r.turn_order === "first" ? "Primero" : "Segundo"),
+                  `Ronda ${r.round_number}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              {r.notes && (
+                <p className="mt-1 max-w-xs truncate text-xs italic text-foreground-subtle">
+                  "{r.notes}"
+                </p>
+              )}
             </div>
-          </div>
-        );
-      })}
-    </div>
+          </li>
+        ))}
+      </ul>
+      {rounds.length > HISTORY_PREVIEW && (
+        <button
+          type="button"
+          onClick={() => setAll((v) => !v)}
+          className={`mt-1 min-h-11 rounded-md px-2 text-sm font-medium text-foreground-secondary transition hover:text-foreground sm:min-h-9 ${FOCUS_RING}`}
+        >
+          {all ? "Ver menos" : `Ver las ${rounds.length}`}
+        </button>
+      )}
+    </>
   );
 }
 
-// Drawer "yo vs Leader X": agrega los matchups contra ese leader a través de TODOS mis leaders
-function VsLeaderDrawer({
+// Buscador previo a un torneo: el rival se elige entre TODOS los leaders que ya enfrentaste
+// (no solo los del leader seleccionado) y abre el drawer, que compara tus leaders contra él.
+function OpponentLookup({
+  leaders,
+  onPick,
+  onEscape,
+}: {
+  leaders: LeaderStat[];
+  onPick: (opponentId: string) => void;
+  onEscape?: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const q = norm(query.trim());
+  const opponents = new Map<string, Matchup & { games: number; won: number }>();
+  for (const l of leaders)
+    for (const m of l.matchups) {
+      const o = opponents.get(m.opponent_leader_id);
+      if (o) {
+        o.games += m.total;
+        o.won += m.wins;
+      } else opponents.set(m.opponent_leader_id, { ...m, games: m.total, won: m.wins });
+    }
+  const matches = q
+    ? [...opponents.values()]
+        .filter((o) =>
+          norm(`${o.opponent_leader_name} ${setBadge(o.opponent_leader_set_code) ?? ""}`).includes(q),
+        )
+        .sort((a, b) => b.games - a.games)
+    : [];
+  const results = matches.slice(0, 6);
+  const pick = (o: (typeof results)[number]) => {
+    onPick(o.opponent_leader_id);
+    setQuery("");
+  };
+  return (
+    <section className={`${SECTION} mb-4`}>
+      <h2 className="text-lg font-semibold text-foreground">¿Con cuál de tus leaders le ganas a…?</h2>
+      <p className="mb-3 text-xs text-foreground-subtle">
+        Busca el leader que esperas en el torneo y compara tus leaders contra él.
+      </p>
+      <div className="relative">
+        <Search
+          size={16}
+          aria-hidden="true"
+          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-foreground-subtle"
+        />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setActive(0);
+          }}
+          onKeyDown={(e) => {
+            // Escape vacía el texto; con el campo ya vacío cierra la comparación abierta.
+            if (e.key === "Escape" && !query) onEscape?.();
+            if (!results.length) return;
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              setActive(
+                (i) => (i + (e.key === "ArrowDown" ? 1 : -1) + results.length) % results.length,
+              );
+            } else if (e.key === "Enter") {
+              // Sin esto el keyup de Enter cae en el botón que recibe el foco al abrir la hoja y la cierra.
+              e.preventDefault();
+              pick(results[active] ?? results[0]);
+            }
+          }}
+          id="vs-search"
+          role="combobox"
+          aria-expanded={results.length > 0}
+          aria-controls="vs-results"
+          aria-activedescendant={results.length ? `vs-opt-${active}` : undefined}
+          aria-autocomplete="list"
+          aria-label="Buscar leader rival"
+          placeholder="Ej. Luffy ST29"
+          className={`min-h-11 w-full rounded-md border border-border bg-transparent py-2 pl-9 pr-3 text-sm text-foreground placeholder:text-foreground-subtle sm:min-h-9 ${FOCUS_RING}`}
+        />
+      </div>
+      {q && results.length === 0 && (
+        <p className="pt-3 text-sm text-foreground-secondary">
+          Aún no has jugado contra "{query.trim()}", no hay datos para comparar.
+        </p>
+      )}
+      <p className="sr-only" role="status">
+        {q ? plural(matches.length, "resultado", "resultados") : ""}
+      </p>
+      {results.length > 0 && (
+        <ul
+          id="vs-results"
+          role="listbox"
+          aria-label="Leaders rivales"
+          className="mt-2 divide-y divide-border"
+        >
+          {results.map((o, i) => (
+            <li
+              key={o.opponent_leader_id}
+              id={`vs-opt-${i}`}
+              role="option"
+              aria-selected={i === active}
+              onClick={() => pick(o)}
+              className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 transition hover:bg-white/5 ${
+                i === active ? "bg-white/5" : ""
+              }`}
+            >
+              {o.opponent_leader_image ? (
+                <img
+                  src={o.opponent_leader_image}
+                  alt=""
+                  loading="lazy"
+                  className="h-8 w-6 flex-shrink-0 rounded border border-border object-cover"
+                />
+              ) : (
+                <ShieldQuestion size={16} className="flex-shrink-0 text-foreground-subtle" />
+              )}
+              <LeaderLabel
+                name={o.opponent_leader_name}
+                setCode={o.opponent_leader_set_code}
+                colors={o.opponent_leader_colors}
+                className="flex-1 text-sm font-semibold text-foreground"
+              />
+              <span className="flex-shrink-0 text-xs text-foreground-subtle">
+                <span className="font-mono-stat">
+                  {o.won}V–{o.games - o.won}D
+                </span>{" "}
+                · {plural(o.games, "partida", "partidas")}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {matches.length > results.length && (
+        <p className="pt-2 text-xs text-foreground-subtle">
+          Mostrando {results.length} de {matches.length}. Escribe más para afinar.
+        </p>
+      )}
+    </section>
+  );
+}
+
+// Comparación "yo vs Leader X": agrega los matchups contra ese leader a través de TODOS mis leaders.
+function VsLeaderView({
   opponentId,
   leaders,
   statsSource,
-  currentLeaderId,
   onClose,
 }: {
   opponentId: string;
   leaders: LeaderStat[];
   statsSource: StatsSource;
-  currentLeaderId: string | null;
   onClose: () => void;
 }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   const entries = leaders
-    .map((l) => ({ leader: l, m: l.matchups.find((x) => x.opponent_leader_id === opponentId) }))
+    .map((l) => ({
+      leader: l,
+      m: l.matchups.find((x) => x.opponent_leader_id === opponentId),
+    }))
     .filter((e): e is { leader: LeaderStat; m: Matchup } => !!e.m);
 
   const opp = entries[0]?.m;
@@ -552,182 +706,221 @@ function VsLeaderDrawer({
   const secondWins = entries.reduce((s, e) => s + e.m.second_wins, 0);
   const wr = total ? round1((wins / total) * 100) : 0;
 
-  // Agrupamos por leader (el que estás viendo ahora primero) en vez de solo por fecha,
-  // así el historial no salta entre leaders partida a partida.
-  const orderedEntries = [...entries].sort((a, b) => {
-    if (currentLeaderId) {
-      if (a.leader.leader_id === currentLeaderId) return -1;
-      if (b.leader.leader_id === currentLeaderId) return 1;
-    }
-    return b.m.total - a.m.total;
-  });
+  const rate = (w: number, t: number) => (t ? round1((w / t) * 100) : null);
+  const firstWr = rate(firstWins, firstTotal);
+  const secondWr = rate(secondWins, secondTotal);
+  const rec = (w: number, t: number) => `${w}V–${t - w}D`;
 
-  const history: HistoryRound[] = orderedEntries.flatMap((e) =>
-    (((e.m as any).round_history ?? []) as RoundHistory[])
-      .map((r) => ({
+  // Una línea que responde "¿cómo me va contra este leader?"; sin muestra suficiente no opina.
+  const name = shortLeaderName(opp.opponent_leader_name);
+  let verdict = `Muestra pequeña: con ${plural(total, "partida", "partidas")} aún no hay tendencia.`;
+  if (total >= LOW_SAMPLE) {
+    verdict =
+      wr >= 55
+        ? `Le ganas más de lo que pierdes a ${name}.`
+        : wr <= 45
+          ? `Pierdes más de lo que ganas contra ${name}.`
+          : `Vas parejo contra ${name}.`;
+    if (firstWr !== null && secondWr !== null && firstTotal >= 3 && secondTotal >= 3) {
+      if (Math.abs(firstWr - secondWr) >= 20)
+        verdict += ` Te va mejor jugando ${firstWr > secondWr ? "primero" : "segundo"}.`;
+    }
+  }
+
+  // Mejor primero, suavizando con +1V/+1D para que 1V–0D no le gane a 6V–1D; la muestra baja se
+  // atenúa en la fila y se avisa en la recomendación.
+  const smooth = (e: (typeof entries)[number]) => (e.m.wins + 1) / (e.m.total + 2);
+  const bySmooth = (a: (typeof entries)[number], b: (typeof entries)[number]) =>
+    smooth(b) - smooth(a) || b.m.total - a.m.total;
+  // Con menos de 3 partidas no se recomienda (2V–0D no es una razón para elegir un leader), y la
+  // lista sigue la misma regla: primero los que tienen muestra, los demás aparte.
+  const solid = entries.filter((e) => e.m.total >= MIN_BEST).sort(bySmooth);
+  const thin = entries.filter((e) => e.m.total < MIN_BEST).sort(bySmooth);
+  const ranked = [...solid, ...thin];
+  const best = entries.length > 1 ? (solid[0] ?? null) : null;
+  const SHOWN = 5;
+
+  // Las más recientes primero, mezclando leaders; cada fila dice con cuál jugaste.
+  const history: HistoryRound[] = entries
+    .flatMap((e) =>
+      (((e.m as any).round_history ?? []) as RoundHistory[]).map((r) => ({
         ...r,
         my_leader_id: e.leader.leader_id,
         my_leader_name: entries.length > 1 ? shortLeaderName(e.leader.leader_name) : undefined,
-      }))
-      .sort((a, b) => (b.tournament_date ?? "").localeCompare(a.tournament_date ?? "")),
+      })),
+    )
+    .sort((a, b) => (b.tournament_date ?? "").localeCompare(a.tournament_date ?? ""));
+
+  const leaderRow = (e: (typeof entries)[number], i: number) => {
+    const low = e.m.total < LOW_SAMPLE;
+    return (
+      <Fragment key={e.leader.leader_id}>
+        {i === solid.length && solid.length > 0 && (
+          <p className="px-2 pb-1 pt-3 text-xs text-foreground-subtle">Con pocas partidas</p>
+        )}
+      <div className="flex items-center gap-2.5 px-2 py-2">
+        {e.leader.leader_image ? (
+          <img
+            src={e.leader.leader_image}
+            alt={e.leader.leader_name}
+            loading="lazy"
+            decoding="async"
+            className="h-8 w-6 flex-shrink-0 rounded border border-border object-cover"
+          />
+        ) : (
+          <div className="flex h-8 w-6 flex-shrink-0 items-center justify-center rounded border border-border bg-muted">
+            <ShieldQuestion size={12} className="text-foreground-subtle" />
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <LeaderLabel
+              name={e.leader.leader_name}
+              setCode={e.leader.leader_set_code}
+              colors={e.leader.leader_colors}
+              className="text-sm font-semibold text-foreground"
+            />
+            {best?.leader.leader_id === e.leader.leader_id && (
+              <span className="flex-shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-xs font-semibold text-foreground-secondary">
+                Mejor opción
+              </span>
+            )}
+          </div>
+          <WinRateBar rate={e.m.overall_win_rate} dim={low} muted={statsSource === "casual"} />
+        </div>
+        <div className="ml-2 flex-shrink-0 text-right">
+          <p
+            className={`font-mono-stat text-sm font-bold ${wrColorClass(e.m.overall_win_rate, low, statsSource === "casual")}`}
+          >
+            {rec(e.m.wins, e.m.total)}
+          </p>
+          <p className="text-xs text-foreground-subtle">
+            {plural(e.m.total, "partida", "partidas")}
+          </p>
+        </div>
+      </div>
+      </Fragment>
+    );
+  };
+
+  const closeCls = `flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-md border border-border text-foreground-secondary transition hover:bg-white/5 hover:text-foreground ${FOCUS_RING}`;
+  const heading = (
+    <h2 className="flex items-center gap-2 text-lg font-bold text-foreground">
+      <span>vs</span>
+      <LeaderLabel
+        name={opp.opponent_leader_name}
+        setCode={opp.opponent_leader_set_code}
+        colors={opp.opponent_leader_colors}
+      />
+    </h2>
+  );
+  const subtitle = (
+    <p className="text-xs text-foreground-subtle">
+      {plural(total, "partida", "partidas")} · {plural(entries.length, "leader", "leaders")} tuyos
+    </p>
   );
 
   return (
     <>
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.2 }}
-        className="fixed inset-0 z-[70] bg-black/60"
-        onClick={onClose}
-      />
-      <motion.aside
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Stats contra ${opp.opponent_leader_name}`}
-        initial={{ x: "100%" }}
-        animate={{ x: 0 }}
-        exit={{ x: "100%" }}
-        transition={{ type: "tween", duration: 0.25, ease: "easeOut" }}
-        className="fixed right-0 top-0 bottom-0 z-[71] flex w-full max-w-lg flex-col overflow-y-auto border-l border-border bg-popover shadow-2xl"
-      >
-        {/* Header */}
-        <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-border bg-popover p-4">
-          {opp.opponent_leader_image ? (
-            <img
-              src={opp.opponent_leader_image}
-              alt={opp.opponent_leader_name}
-              className="h-14 w-10 flex-shrink-0 rounded-md border border-border object-cover"
-            />
-          ) : (
-            <div className="flex h-14 w-10 flex-shrink-0 items-center justify-center rounded-md border border-border bg-muted">
-              <ShieldQuestion size={16} className="text-foreground-subtle" />
-            </div>
-          )}
-          <div className="min-w-0 flex-1">
-            <h2 className="flex items-center gap-2 text-lg font-bold text-foreground">
-              <span>vs</span>
-              <LeaderLabel
-                name={opp.opponent_leader_name}
-                setCode={opp.opponent_leader_set_code}
-                colors={opp.opponent_leader_colors}
-              />
-            </h2>
-            <p className="text-xs text-foreground-subtle">
-              {total} partidas · {entries.length} de tus leaders
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar"
-            className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-md border border-border text-foreground-secondary transition hover:bg-white/5 hover:text-foreground ${FOCUS_RING}`}
+          {/* Header */}
+          <div
+            className="flex items-center gap-3 border-b border-border p-4"
           >
-            <X size={16} />
-          </button>
-        </div>
-
-        <div className="space-y-5 p-4">
-          {/* Global vs este leader */}
-          <dl className="grid grid-cols-3 gap-x-5">
-            <Stat
-              label="Total"
-              value={`${wr}%`}
-              valueClass={wrColorClass(wr, false, statsSource === "casual")}
-              sub={`${wins}W — ${total - wins}L`}
-            />
-            <Stat
-              label="Jugando primero"
-              value={firstTotal ? `${round1((firstWins / firstTotal) * 100)}%` : "—"}
-              sub={`${firstTotal} partidas`}
-            />
-            <Stat
-              label="Jugando segundo"
-              value={secondTotal ? `${round1((secondWins / secondTotal) * 100)}%` : "—"}
-              sub={`${secondTotal} partidas`}
-            />
-          </dl>
-
-          {/* Con cuál de mis leaders me va mejor */}
-          {entries.length > 1 && (
-            <div>
-              <h3 className="text-sm font-semibold text-foreground">
-                Tu win rate contra {shortLeaderName(opp.opponent_leader_name)}, por leader
-              </h3>
-              <p className="mb-2 text-xs text-foreground-subtle">
-                Cómo te fue contra este oponente cada vez que jugaste con cada uno de tus leaders.
-              </p>
-              <div className="divide-y divide-border">
-                {[...entries]
-                  .sort((a, b) => b.m.overall_win_rate - a.m.overall_win_rate)
-                  .map((e) => {
-                    const low = e.m.total < LOW_SAMPLE;
-                    const isCurrent = e.leader.leader_id === currentLeaderId;
-                    return (
-                      <div
-                        key={e.leader.leader_id}
-                        className={`flex items-center gap-2.5 px-2 py-2 ${
-                          isCurrent ? "bg-primary/10" : ""
-                        }`}
-                      >
-                        {e.leader.leader_image ? (
-                          <img
-                            src={e.leader.leader_image}
-                            alt={e.leader.leader_name}
-                            loading="lazy"
-                            decoding="async"
-                            className="h-8 w-6 flex-shrink-0 rounded border border-border object-cover"
-                          />
-                        ) : (
-                          <div className="flex h-8 w-6 flex-shrink-0 items-center justify-center rounded border border-border bg-muted">
-                            <ShieldQuestion size={12} className="text-foreground-subtle" />
-                          </div>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <LeaderLabel
-                              name={e.leader.leader_name}
-                              setCode={e.leader.leader_set_code}
-                              colors={e.leader.leader_colors}
-                              className="text-sm font-semibold text-foreground"
-                            />
-                            {isCurrent && (
-                              <span className="flex-shrink-0 rounded bg-primary/15 px-1.5 py-0.5 text-xs font-semibold text-primary">
-                                Viendo
-                              </span>
-                            )}
-                          </div>
-                          <WinRateBar
-                            rate={e.m.overall_win_rate}
-                            dim={low}
-                            muted={statsSource === "casual"}
-                          />
-                        </div>
-                        <div className="ml-2 flex-shrink-0 text-right">
-                          <p
-                            className={`font-mono-stat text-sm font-bold ${wrColorClass(e.m.overall_win_rate, low, statsSource === "casual")}`}
-                          >
-                            {e.m.overall_win_rate}%
-                          </p>
-                          <p className="text-xs text-foreground-subtle">{e.m.total} partidas</p>
-                        </div>
-                      </div>
-                    );
-                  })}
+            {opp.opponent_leader_image ? (
+              <img
+                src={opp.opponent_leader_image}
+                alt={opp.opponent_leader_name}
+                className="h-20 w-14 flex-shrink-0 rounded-md border border-border object-cover"
+              />
+            ) : (
+              <div className="flex h-20 w-14 flex-shrink-0 items-center justify-center rounded-md border border-border bg-muted">
+                <ShieldQuestion size={20} className="text-foreground-subtle" />
               </div>
+            )}
+            <div className="min-w-0 flex-1">
+              {heading}
+              {subtitle}
             </div>
-          )}
+            <button type="button" onClick={onClose} aria-label="Cerrar comparación" className={closeCls}>
+              <X size={16} />
+            </button>
+          </div>
 
-          {/* Historial cronológico completo */}
-          {history.length > 0 && (
-            <div>
-              <h3 className="mb-1 text-sm font-semibold text-foreground">Historial de partidas</h3>
-              <RoundHistoryList rounds={history} statsSource={statsSource} />
+          <div className="space-y-6 p-4">
+            <div className="space-y-1">
+              {best && (
+                <p className="flex flex-wrap items-center gap-x-1.5 text-lg font-semibold text-foreground">
+                  <span>Mejor opción:</span>
+                  <LeaderLabel
+                    name={best.leader.leader_name}
+                    setCode={best.leader.leader_set_code}
+                    colors={best.leader.leader_colors}
+                  />
+                  <span className="font-mono-stat text-sm font-normal text-foreground-secondary">
+                    {rec(best.m.wins, best.m.total)}
+                    {best.m.total < LOW_SAMPLE ? " · pocas partidas" : ""}
+                  </span>
+                </p>
+              )}
+              <p className={`text-sm ${best ? "text-foreground-secondary" : "text-foreground"}`}>
+                {entries.length > 1 ? `Sumando todos tus leaders: ${rec(wins, total)}. ` : ""}
+                {verdict}
+                {entries.length > 1 && !best
+                  ? ` Ninguno de tus leaders tiene ${MIN_BEST} partidas contra este rival, así que no hay recomendación.`
+                  : ""}
+              </p>
             </div>
-          )}
-        </div>
-      </motion.aside>
+
+            <dl className="grid grid-cols-3 gap-x-5">
+              <Stat
+                label="Total"
+                value={rec(wins, total)}
+                valueClass={wrColorClass(wr, total < LOW_SAMPLE, statsSource === "casual")}
+                sub={`${wr}% de victorias`}
+              />
+              <Stat
+                label="Jugando primero"
+                value={firstTotal ? rec(firstWins, firstTotal) : "—"}
+                sub={firstWr === null ? "Sin partidas" : `${firstWr}%`}
+              />
+              <Stat
+                label="Jugando segundo"
+                value={secondTotal ? rec(secondWins, secondTotal) : "—"}
+                sub={secondWr === null ? "Sin partidas" : `${secondWr}%`}
+              />
+            </dl>
+
+            {entries.length > 1 && (
+              <div>
+                <h3 className="mb-1 text-sm font-semibold text-foreground">Con cuál te va mejor</h3>
+                <div className="divide-y divide-border">
+                  {ranked.slice(0, SHOWN).map((e, i) => leaderRow(e, i))}
+                </div>
+                {ranked.length > SHOWN && (
+                  <details className="group">
+                    <summary
+                      className={`flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-md px-2 text-sm text-foreground-secondary hover:text-foreground sm:min-h-9 ${FOCUS_RING}`}
+                    >
+                      <ChevronDown size={14} className="transition group-open:rotate-180" />
+                      {plural(ranked.length - SHOWN, "leader más", "leaders más")}
+                    </summary>
+                    <div className="divide-y divide-border">
+                      {ranked.slice(SHOWN).map((e, i) => leaderRow(e, i + SHOWN))}
+                    </div>
+                  </details>
+                )}
+              </div>
+            )}
+
+            {history.length > 0 && (
+              <div>
+                <h3 className="mb-1 text-sm font-semibold text-foreground">
+                  {history.length > 5 ? "Últimas partidas" : "Partidas"}
+                </h3>
+                <RoundHistoryList rounds={history} statsSource={statsSource} />
+              </div>
+            )}
+          </div>
     </>
   );
 }
@@ -853,9 +1046,23 @@ function StatsPage() {
   const [statsSource, setStatsSource] = useState<StatsSource>("official");
   const [selectedLeaderIdx, setSelectedLeaderIdx] = useState(0);
   const [matchupSort, setMatchupSort] = useState<"games" | "best" | "worst">("games");
-  const [matchupSearch, setMatchupSearch] = useState("");
   const [timeRange, setTimeRange] = useState<TimeRange>("all");
-  const [vsLeaderId, setVsLeaderId] = useState<string | null>(null);
+  const { vs, tab } = Route.useSearch();
+  const prep = tab === "preparar";
+  const navigate = useNavigate({ from: "/my-stats" });
+  // Elegir o cerrar un rival siempre ocurre en "Preparar torneo", incluso desde un tile de Mis stats.
+  const setVsLeaderId = (id: string | null) =>
+    navigate({
+      search: id ? { tab: "preparar", vs: id } : { tab: "preparar" },
+      replace: !id,
+      resetScroll: !!id && !prep,
+    });
+  const closeVs = () => {
+    setVsLeaderId(null);
+    document.getElementById("vs-search")?.focus();
+  };
+  const goTab = (preparar: boolean) =>
+    navigate({ search: preparar ? { tab: "preparar" } : {}, resetScroll: false });
   const [leaderArtOverrides, setLeaderArtOverrides] = useState<Record<string, DeckIdentifier>>({});
 
   useEffect(() => {
@@ -886,8 +1093,8 @@ function StatsPage() {
 
   useEffect(() => {
     setSelectedLeaderIdx(0);
-    setVsLeaderId(null);
   }, [selectedGameId, statsSource]);
+
 
   const gameId = selectedGameId ?? "";
   const officialQ = useQuery({
@@ -935,6 +1142,11 @@ function StatsPage() {
   const leaderIdx =
     displayStats && selectedLeaderIdx < displayStats.leaders.length ? selectedLeaderIdx : 0;
   const selectedLeader = displayStats?.leaders[leaderIdx] ?? null;
+  // Un `vs` que ya no existe en estos datos (otro filtro, enlace viejo) simplemente no se muestra.
+  const vsId =
+    vs && displayStats?.leaders.some((l) => l.matchups.some((m) => m.opponent_leader_id === vs))
+      ? vs
+      : null;
   const selectedLeaderArt = selectedLeader ? leaderArtOverrides[selectedLeader.leader_id] : null;
   const selectedLeaderImage = selectedLeaderArt
     ? selectedLeaderArt.card_image
@@ -987,9 +1199,6 @@ function StatsPage() {
 
   const sortedMatchups = selectedLeader
     ? [...selectedLeader.matchups]
-        .filter((m) =>
-          m.opponent_leader_name.toLowerCase().includes(matchupSearch.trim().toLowerCase()),
-        )
         .sort((a, b) =>
           matchupSort === "best"
             ? b.overall_win_rate - a.overall_win_rate
@@ -998,6 +1207,52 @@ function StatsPage() {
               : b.total - a.total,
         )
     : [];
+
+  // Pendientes y Todo viven en el menú "Otras vistas"; cuando una está activa, el menú lo dice.
+  const otherView = statsSource === "pending" || statsSource === "all";
+
+  // Resumen global del dataset. Va fuera de la rama de datos para poder subirlo sobre los filtros
+  // en un contenedor angosto (order-3) y dejarlo tras ellos cuando hay ancho (@2xl:order-4).
+  const summary =
+    !loadingGames && !loadingStats && hasPartialStats && overview && overview.games > 0 ? (
+      <dl
+        className={`${SECTION} order-3 mb-6 grid grid-cols-3 divide-x divide-border !p-0 @2xl:order-4`}
+      >
+        <div className="px-4 py-3 text-center sm:py-4">
+          <dt className="text-xs text-foreground-subtle">Récord</dt>
+          <dd className="mt-1 whitespace-nowrap font-mono-stat text-xl font-bold text-foreground sm:text-2xl">
+            {overview.wins}V<span className="text-foreground-subtle">–</span>
+            {overview.losses}D
+          </dd>
+        </div>
+        <div className="px-4 py-3 text-center sm:py-4">
+          <dt className="text-xs text-foreground-subtle">Win rate</dt>
+          <dd
+            className={`mt-1 font-mono-stat text-xl font-bold sm:text-2xl ${wrColorClass(overviewWr ?? 0, false, statsSource === "casual")}`}
+          >
+            {overviewWr}%
+          </dd>
+        </div>
+        <div className="px-4 py-3 text-center sm:py-4">
+          <dt className="text-xs text-foreground-subtle">Racha actual</dt>
+          <dd
+            className={`mt-1 font-mono-stat text-xl font-bold sm:text-2xl ${
+              !playerAgg || statsSource === "casual"
+                ? "text-foreground-secondary"
+                : playerAgg.currentStreak.type === "W"
+                  ? "text-success"
+                  : playerAgg.currentStreak.type === "L"
+                    ? "text-danger"
+                    : "text-foreground"
+            }`}
+          >
+            {playerAgg?.currentStreak.type
+              ? `${playerAgg.currentStreak.count}${playerAgg.currentStreak.type}`
+              : "—"}
+          </dd>
+        </div>
+      </dl>
+    ) : null;
 
   const matchupBuckets = selectedLeader
     ? {
@@ -1009,10 +1264,96 @@ function StatsPage() {
       }
     : null;
 
+  // Fuente + periodo + leyenda: mueven los números de las dos pestañas, así que son los mismos.
+  const controls = (
+    <>
+        {/* Filtros: fuente (segmentado) + "Otras vistas" en una fila; periodo en otra, con scroll */}
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div
+            role="group"
+            aria-label="Fuente de las partidas"
+            className="flex divide-x divide-border overflow-hidden rounded-md border border-border"
+          >
+            {(["official", "casual"] as const).map((key) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={statsSource === key}
+                onClick={() => setStatsSource(key)}
+                className={`min-h-11 px-4 text-sm font-medium transition ${FOCUS_RING} sm:min-h-9 ${
+                  statsSource === key
+                    ? "bg-primary/15 text-primary"
+                    : "text-foreground-secondary hover:bg-white/5 hover:text-foreground"
+                }`}
+              >
+                {SOURCE_COPY[key].label}
+              </button>
+            ))}
+          </div>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              className={`inline-flex min-h-11 items-center gap-1.5 rounded-md border px-3 text-sm font-medium transition ${FOCUS_RING} sm:min-h-9 ${
+                otherView
+                  ? "border-primary/40 bg-primary/15 text-primary"
+                  : "border-border text-foreground-secondary hover:bg-white/5 hover:text-foreground"
+              }`}
+            >
+              {otherView ? SOURCE_COPY[statsSource].label : "Otras vistas"}
+              <ChevronDown size={16} aria-hidden="true" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuRadioGroup
+                value={otherView ? statsSource : ""}
+                onValueChange={(key) => setStatsSource(key as StatsSource)}
+              >
+                {(["pending", "all"] as const).map((key) => (
+                  <DropdownMenuRadioItem key={key} value={key} className="min-h-11 sm:min-h-9">
+                    {SOURCE_COPY[key].label}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+
+        <div className="mb-2">
+          <ChipGroup
+            label="Periodo"
+            options={[
+              { key: "30", label: "30 días" },
+              { key: "90", label: "90 días" },
+              { key: "all", label: "Todo el tiempo" },
+            ]}
+            value={timeRange}
+            onChange={(key) => key && setTimeRange(key as TimeRange)}
+          />
+        </div>
+
+        {/* Qué dataset se está viendo: siempre visible, también en Oficial */}
+        <p className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-foreground-secondary">
+          <span>
+            <span className="font-semibold text-foreground">{SOURCE_COPY[statsSource].label}</span>
+            {" · "}
+            {SOURCE_COPY[statsSource].note}
+          </span>
+          {statsSource === "casual" && (
+            <span className="rounded-md border border-border px-2 py-0.5 text-xs font-semibold text-foreground-secondary">
+              No cuenta para el ranking
+            </span>
+          )}
+        </p>
+    </>
+  );
+  const scope = `${SOURCE_COPY[statsSource].label} · ${
+    timeRange === "all" ? "Todo el tiempo" : `Últimos ${timeRange} días`
+  }`;
+
   return (
-    <div className="@container mx-auto max-w-5xl px-4 py-10 sm:px-6 pb-20">
+    // flex-col solo para reordenar: en un contenedor angosto las cifras van antes que los filtros.
+    <div className="@container mx-auto flex max-w-5xl flex-col px-4 py-10 sm:px-6 pb-20">
       {/* Header compacto: back + título + TCG en una fila */}
-      <header className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2">
+      <header className="order-1 mb-6 flex flex-wrap items-center gap-x-3 gap-y-2">
         <Link
           to="/dashboard"
           aria-label="Volver al inicio"
@@ -1041,72 +1382,93 @@ function StatsPage() {
         )}
       </header>
 
-      {/* Filtros: fuente (nivel principal) + periodo; Pendientes y Todo quedan como vistas secundarias */}
-      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
-        <ChipGroup
-          label="Fuente de las partidas"
-          options={[
-            { key: "official", label: SOURCE_COPY.official.label },
-            { key: "casual", label: SOURCE_COPY.casual.label },
-          ]}
-          value={statsSource}
-          onChange={(key) => key && setStatsSource(key as StatsSource)}
-        />
-
-        <ChipGroup
-          label="Periodo"
-          options={[
-            { key: "30", label: "30 días" },
-            { key: "90", label: "90 días" },
-            { key: "all", label: "Todo el tiempo" },
-          ]}
-          value={timeRange}
-          onChange={(key) => key && setTimeRange(key as TimeRange)}
-        />
-
-        <div role="group" aria-label="Otras vistas" className="flex gap-1">
-          {(["pending", "all"] as const).map((key) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={statsSource === key}
-              onClick={() => setStatsSource(key)}
-              className={`min-h-11 rounded-md px-3 text-sm font-medium transition sm:min-h-9 ${FOCUS_RING} ${
-                statsSource === key
-                  ? "bg-primary/15 text-primary"
-                  : "text-foreground-secondary hover:bg-white/5 hover:text-foreground"
-              }`}
-            >
-              {SOURCE_COPY[key].label}
-            </button>
-          ))}
-        </div>
+      {/* Dos tareas, dos pestañas: mirar cómo te fue vs decidir qué leader llevar a un torneo. */}
+      <div
+        role="group"
+        aria-label="Qué quieres hacer"
+        className="order-2 mb-6 flex max-w-full self-start divide-x divide-border overflow-hidden rounded-md border border-border"
+      >
+        {[
+          { preparar: false, label: "Mis stats" },
+          { preparar: true, label: "Preparar torneo" },
+        ].map((t) => (
+          <button
+            key={t.label}
+            type="button"
+            aria-pressed={prep === t.preparar}
+            onClick={() => goTab(t.preparar)}
+            className={`min-h-11 cursor-pointer whitespace-nowrap px-4 text-sm font-medium transition sm:min-h-9 ${FOCUS_RING} ${
+              prep === t.preparar
+                ? "bg-white/10 text-foreground"
+                : "text-foreground-secondary hover:bg-white/5 hover:text-foreground"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
-      {/* Qué dataset se está viendo: siempre visible, también en Oficial */}
-      <p className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-foreground-secondary">
-        <span>
-          <span className="font-semibold text-foreground">{SOURCE_COPY[statsSource].label}</span>
-          {" · "}
-          {SOURCE_COPY[statsSource].note}
-        </span>
-        {statsSource === "casual" && (
-          <span className="rounded-md border border-border px-2 py-0.5 text-xs font-semibold text-foreground-secondary">
-            No cuenta para el ranking
-          </span>
-        )}
-      </p>
+      {prep ? null : summary}
 
-      <StatsGuide source={statsSource} />
+      {prep && (
+        <div className="order-3 mb-4">
+          {loadingStats ? (
+            <SkeletonBlock className="h-32 rounded-xl" />
+          ) : hasPartialStats && displayStats ? (
+            <>
+              <OpponentLookup
+                leaders={displayStats.leaders}
+                onPick={setVsLeaderId}
+                onEscape={vsId ? closeVs : undefined}
+              />
+              <details className="group mb-4">
+                <summary
+                  className={`flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-md px-1 text-sm text-foreground-secondary hover:text-foreground sm:min-h-9 ${FOCUS_RING}`}
+                >
+                  <ChevronDown size={14} className="transition group-open:rotate-180" />
+                  {scope} · Cambiar
+                </summary>
+                <div className="pt-2">{controls}</div>
+              </details>
+              {vsId && (
+                <section
+                  onKeyDown={(e) => e.key === "Escape" && closeVs()}
+                  className={`${SECTION} !p-0`}
+                >
+                  <VsLeaderView
+                    opponentId={vsId}
+                    leaders={displayStats.leaders}
+                    statsSource={statsSource}
+                    onClose={closeVs}
+                  />
+                </section>
+              )}
+            </>
+          ) : (
+            <p className="text-sm text-foreground-secondary">
+              Aún no tienes partidas con leader para comparar. Registra tus rondas en Mis Partidas.
+            </p>
+          )}
+        </div>
+      )}
 
-      {loadingGames ? (
-        <div className="mt-4 flex gap-2">
+      {/* Mis stats: los filtros arriba. En Preparar viven plegados bajo el buscador (ver `scope`). */}
+      {!prep && (
+        <div className="order-4 @2xl:order-3">
+          {controls}
+          {/* key: la guía vuelve a cerrarse al cambiar de fuente */}
+          <StatsGuide key={statsSource} source={statsSource} />
+        </div>
+      )}
+
+      {prep ? null : loadingGames ? (
+        <div className="order-6 mt-4 flex gap-2">
           {[1, 2].map((i) => (
             <SkeletonLine key={i} width="w-28" height="h-9" className="rounded-lg" />
           ))}
         </div>
       ) : games.length === 0 ? (
-        <div className={`${SECTION} p-12 text-center`}>
+        <div className={`${SECTION} order-6 p-12 text-center`}>
           <BarChart3 size={40} className="mx-auto mb-4 text-foreground-subtle" />
           <p className="text-sm font-semibold text-foreground">Sin datos registrados</p>
           <p className="mt-2 text-sm text-foreground-secondary">
@@ -1120,7 +1482,7 @@ function StatsPage() {
           </Link>
         </div>
       ) : (
-        <div className="mt-4">
+        <div className="order-6 mt-4">
           {statsLoadFailed && (
             <div
               className={`rounded-xl border border-destructive/30 bg-destructive/10 p-4 ${
@@ -1186,45 +1548,6 @@ function StatsPage() {
                 </p>
               )}
 
-              {/* Resumen global del dataset */}
-              {overview && overview.games > 0 && (
-                <dl className={`${SECTION} mb-6 grid grid-cols-3 divide-x divide-border !p-0`}>
-                  <div className="px-4 py-3 text-center sm:py-4">
-                    <dt className="text-xs text-foreground-subtle">Récord</dt>
-                    <dd className="mt-1 whitespace-nowrap font-mono-stat text-xl font-bold text-foreground sm:text-2xl">
-                      {overview.wins}W<span className="text-foreground-subtle"> — </span>
-                      {overview.losses}L
-                    </dd>
-                  </div>
-                  <div className="px-4 py-3 text-center sm:py-4">
-                    <dt className="text-xs text-foreground-subtle">Win rate</dt>
-                    <dd
-                      className={`mt-1 font-mono-stat text-xl font-bold sm:text-2xl ${wrColorClass(overviewWr ?? 0, false, statsSource === "casual")}`}
-                    >
-                      {overviewWr}%
-                    </dd>
-                  </div>
-                  <div className="px-4 py-3 text-center sm:py-4">
-                    <dt className="text-xs text-foreground-subtle">Racha actual</dt>
-                    <dd
-                      className={`mt-1 font-mono-stat text-xl font-bold sm:text-2xl ${
-                        !playerAgg || statsSource === "casual"
-                          ? "text-foreground-secondary"
-                          : playerAgg.currentStreak.type === "W"
-                            ? "text-success"
-                            : playerAgg.currentStreak.type === "L"
-                              ? "text-danger"
-                              : "text-foreground"
-                      }`}
-                    >
-                      {playerAgg?.currentStreak.type
-                        ? `${playerAgg.currentStreak.count}${playerAgg.currentStreak.type}`
-                        : "—"}
-                    </dd>
-                  </div>
-                </dl>
-              )}
-
               {/* Más sobre tu juego — agregados cross-leader, colapsados: son contexto, no la tarea */}
               {(playerAgg || tournamentSummary) && (
                 <details className={`group ${SECTION} mb-6`}>
@@ -1256,7 +1579,7 @@ function StatsPage() {
                         }
                         sub={
                           playerAgg.dieRollGames > 0
-                            ? `${playerAgg.dieRollGames} partidas`
+                            ? plural(playerAgg.dieRollGames, "partida", "partidas")
                             : "Sin datos"
                         }
                       />
@@ -1271,7 +1594,7 @@ function StatsPage() {
                         }
                         sub={
                           playerAgg.noDieRollGames > 0
-                            ? `${playerAgg.noDieRollGames} partidas`
+                            ? plural(playerAgg.noDieRollGames, "partida", "partidas")
                             : "Sin datos"
                         }
                       />
@@ -1359,7 +1682,7 @@ function StatsPage() {
                           </div>
                           <p className="mt-1 text-xs text-foreground-subtle">
                             {displayStats.game_name} · {SOURCE_COPY[statsSource].label} ·{" "}
-                            {selectedLeader.total_games} partidas
+                            {plural(selectedLeader.total_games, "partida", "partidas")}
                             {timeRange !== "all" ? ` · últimos ${timeRange} días` : ""}
                           </p>
                           {selectedLeader.leader_card_set_id && (
@@ -1383,9 +1706,8 @@ function StatsPage() {
                               {selectedLeader.raw_win_rate}%
                             </p>
                             <p className="whitespace-nowrap font-mono-stat text-sm text-foreground-secondary">
-                              {selectedLeader.wins}W
-                              <span className="text-foreground-subtle"> — </span>
-                              {selectedLeader.losses}L
+                              {selectedLeader.wins}V<span className="text-foreground-subtle">–</span>
+                              {selectedLeader.losses}D
                             </p>
                           </div>
 
@@ -1440,7 +1762,7 @@ function StatsPage() {
                           <Stat
                             label="Uso del leader"
                             value={`${round1((selectedLeader.total_games / overview.games) * 100)}%`}
-                            sub={`${selectedLeader.total_games} de ${overview.games} partidas`}
+                            sub={`${selectedLeader.total_games} de ${plural(overview.games, "partida", "partidas")}`}
                           />
                         )}
                         <Stat
@@ -1452,7 +1774,7 @@ function StatsPage() {
                           }
                           sub={
                             selectedLeader.first_games > 0
-                              ? `${selectedLeader.first_games} partidas`
+                              ? plural(selectedLeader.first_games, "partida", "partidas")
                               : "Sin datos"
                           }
                         />
@@ -1465,7 +1787,7 @@ function StatsPage() {
                           }
                           sub={
                             selectedLeader.second_games > 0
-                              ? `${selectedLeader.second_games} partidas`
+                              ? plural(selectedLeader.second_games, "partida", "partidas")
                               : "Sin datos"
                           }
                         />
@@ -1512,127 +1834,65 @@ function StatsPage() {
                         </dl>
                       )}
 
-                      {selectedLeader.matchups.length > 3 && (
-                        <div className="relative mb-3">
-                          <Search
-                            size={16}
-                            aria-hidden="true"
-                            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-foreground-subtle"
-                          />
-                          <input
-                            type="search"
-                            value={matchupSearch}
-                            onChange={(e) => setMatchupSearch(e.target.value)}
-                            aria-label="Buscar leader oponente"
-                            placeholder="Buscar leader oponente…"
-                            className={`min-h-11 w-full rounded-md border border-border bg-transparent py-2 pl-9 pr-3 text-sm text-foreground placeholder:text-foreground-subtle sm:min-h-9 ${FOCUS_RING}`}
-                          />
-                        </div>
+                      {selectedLeader.matchups.length > 0 && (
+                        <p className="mb-2 text-xs text-foreground-subtle">
+                          El porcentaje es de este leader. Toca un rival para ver, en Preparar torneo, con
+                          cuál de tus leaders te va mejor.
+                        </p>
                       )}
 
                       {selectedLeader.matchups.length === 0 ? (
                         <p className="py-8 text-center text-sm text-foreground-secondary">
                           Aún no tienes matchups registrados con este leader.
                         </p>
-                      ) : sortedMatchups.length === 0 ? (
-                        <p className="py-8 text-center text-sm text-foreground-secondary">
-                          Sin matchups que coincidan con "{matchupSearch}".
-                        </p>
                       ) : (
                         <div
                           key={`${selectedLeaderIdx}-${matchupSort}`}
-                          className="grid gap-2.5"
-                          style={{ gridTemplateColumns: "repeat(auto-fill, minmax(104px, 1fr))" }}
+                          className="grid gap-1"
+                          style={{ gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))" }}
                         >
-                          {sortedMatchups.map((m) => {
-                            const lowOverall = m.total < LOW_SAMPLE;
-                            const lowFirst = m.first_total < LOW_SAMPLE;
-                            const lowSecond = m.second_total < LOW_SAMPLE;
-                            const muted = statsSource === "casual";
-                            return (
-                              <button
-                                type="button"
-                                key={m.opponent_leader_id}
-                                onClick={() => setVsLeaderId(m.opponent_leader_id)}
-                                className={`rounded-lg p-2 text-left transition hover:bg-white/5 ${FOCUS_RING}`}
-                              >
-                                {m.opponent_leader_image ? (
-                                  <img
-                                    src={m.opponent_leader_image}
-                                    alt={m.opponent_leader_name}
-                                    className="mx-auto h-24 w-auto rounded-md border border-border object-cover"
-                                  />
-                                ) : (
-                                  <div className="mx-auto flex h-24 w-16 items-center justify-center rounded-md border border-border bg-muted">
-                                    <ShieldQuestion size={18} className="text-foreground-subtle" />
-                                  </div>
-                                )}
+                          {sortedMatchups.map((m) => (
+                            <button
+                              type="button"
+                              key={m.opponent_leader_id}
+                              onClick={() => setVsLeaderId(m.opponent_leader_id)}
+                              aria-label={`${m.opponent_leader_name} ${setBadge(m.opponent_leader_set_code) ?? ""}: ${m.overall_win_rate}% en ${plural(m.total, "partida", "partidas")}. Ver con cuál de tus leaders te va mejor`}
+                              className={`flex min-h-14 items-center gap-3 rounded-lg px-2 py-1.5 text-left transition hover:bg-white/5 ${FOCUS_RING}`}
+                            >
+                              {m.opponent_leader_image ? (
+                                <img
+                                  src={m.opponent_leader_image}
+                                  alt=""
+                                  loading="lazy"
+                                  className="h-12 w-8 flex-shrink-0 rounded border border-border object-cover"
+                                />
+                              ) : (
+                                <div className="flex h-12 w-8 flex-shrink-0 items-center justify-center rounded border border-border bg-muted">
+                                  <ShieldQuestion size={14} className="text-foreground-subtle" />
+                                </div>
+                              )}
+                              <div className="min-w-0 flex-1">
                                 <LeaderLabel
                                   name={m.opponent_leader_name}
                                   setCode={m.opponent_leader_set_code}
-                                  className="mt-1.5 justify-center text-center text-xs font-semibold text-foreground"
+                                  className="text-sm font-semibold text-foreground"
                                 />
-
-                                <div className="mt-2 space-y-1 border-t border-border pt-1.5">
-                                  <div className="flex items-center justify-between">
-                                    <span className="text-xs text-foreground-subtle">WR</span>
-                                    <span className="font-mono-stat text-xs">
-                                      <span
-                                        className={`font-bold ${wrColorClass(m.overall_win_rate, lowOverall, muted)}`}
-                                      >
-                                        {m.overall_win_rate}%
-                                      </span>{" "}
-                                      <span className="text-foreground-subtle">{m.total}p</span>
-                                    </span>
-                                  </div>
-                                  <div className="flex items-center justify-between">
-                                    <span
-                                      className="text-xs text-foreground-subtle"
-                                      title="Jugando primero"
-                                    >
-                                      1º
-                                    </span>
-                                    <span className="font-mono-stat text-xs">
-                                      <span
-                                        className={`font-bold ${
-                                          m.first_win_rate != null
-                                            ? wrColorClass(m.first_win_rate, lowFirst, muted)
-                                            : "text-foreground-subtle"
-                                        }`}
-                                      >
-                                        {m.first_win_rate != null ? `${m.first_win_rate}%` : "—"}
-                                      </span>{" "}
-                                      <span className="text-foreground-subtle">
-                                        {m.first_total}p
-                                      </span>
-                                    </span>
-                                  </div>
-                                  <div className="flex items-center justify-between">
-                                    <span
-                                      className="text-xs text-foreground-subtle"
-                                      title="Jugando segundo"
-                                    >
-                                      2º
-                                    </span>
-                                    <span className="font-mono-stat text-xs">
-                                      <span
-                                        className={`font-bold ${
-                                          m.second_win_rate != null
-                                            ? wrColorClass(m.second_win_rate, lowSecond, muted)
-                                            : "text-foreground-subtle"
-                                        }`}
-                                      >
-                                        {m.second_win_rate != null ? `${m.second_win_rate}%` : "—"}
-                                      </span>{" "}
-                                      <span className="text-foreground-subtle">
-                                        {m.second_total}p
-                                      </span>
-                                    </span>
-                                  </div>
-                                </div>
-                              </button>
-                            );
-                          })}
+                                <p className="text-xs text-foreground-subtle">
+                                  {plural(m.total, "partida", "partidas")}
+                                </p>
+                              </div>
+                              <span
+                                className={`font-mono-stat text-sm font-bold ${wrColorClass(m.overall_win_rate, m.total < LOW_SAMPLE, statsSource === "casual")}`}
+                              >
+                                {m.overall_win_rate}%
+                              </span>
+                              <ChevronRight
+                                size={14}
+                                aria-hidden="true"
+                                className="flex-shrink-0 text-foreground-subtle"
+                              />
+                            </button>
+                          ))}
                         </div>
                       )}
                     </section>
@@ -1643,19 +1903,6 @@ function StatsPage() {
           )}
         </div>
       )}
-
-      <AnimatePresence>
-        {vsLeaderId && displayStats && (
-          <VsLeaderDrawer
-            key={vsLeaderId}
-            opponentId={vsLeaderId}
-            leaders={displayStats.leaders}
-            statsSource={statsSource}
-            currentLeaderId={selectedLeader?.leader_id ?? null}
-            onClose={() => setVsLeaderId(null)}
-          />
-        )}
-      </AnimatePresence>
     </div>
   );
 }
