@@ -96,7 +96,7 @@
   --secondary-foreground: #aab6d1;
   --muted: #17233d;
   --muted-foreground: #72819d;
-  --accent: #9c5cff;
+  --accent: #17233d;
   --accent-foreground: #f5f7fa;
   --destructive: #ff5f6d;
   --destructive-foreground: #f5f7fa;
@@ -136,7 +136,7 @@
 
 @layer base {
   html {
-    background-color: #08111f;
+    background-color: var(--background);
     overflow-y: scroll;
     scrollbar-gutter: stable;
   }
@@ -162,7 +162,7 @@
   }
 
   body {
-    background-color: #08111f;
+    background-color: var(--background);
     color: #f5f7fa;
     font-family: var(--font-sans);
     min-height: 100vh;
@@ -300,35 +300,13 @@
     border-color: #2a3a57;
   }
 
-  .glow-primary {
-    box-shadow: 0 0 25px rgba(50, 217, 255, 0.15);
-  }
-  .glow-accent {
-    box-shadow: 0 0 40px rgba(156, 92, 255, 0.18);
-  }
-
-  .gradient-hero-title {
-    background: linear-gradient(90deg, #32d9ff 0%, #5f8cff 45%, #9c5cff 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-  }
-
-  .gradient-card-glow {
-    background: linear-gradient(135deg, rgba(50, 217, 255, 0.15), rgba(156, 92, 255, 0.15));
-  }
-
-  .gradient-top-player {
-    background: linear-gradient(90deg, rgba(50, 217, 255, 0.22), rgba(156, 92, 255, 0.1));
-  }
-
-  .gradient-button {
-    background: linear-gradient(90deg, #2bcbff, #3b82f6);
-  }
-
-  .bg-radial-nexus {
-    background: radial-gradient(ellipse at 60% 0%, rgba(156, 92, 255, 0.18) 0%, transparent 60%),
-      radial-gradient(ellipse at 10% 80%, rgba(50, 217, 255, 0.12) 0%, transparent 50%), #08111f;
+  /* Fondo del shell: renglones tenues cada 40px, como una hoja de puntuación.
+     Fijos a la pantalla para que no compitan con las filas de las tablas al hacer scroll. */
+  .bg-ruled {
+    background-color: var(--background);
+    background-image: linear-gradient(to bottom, rgb(170 182 209 / 0.05) 1px, transparent 1px);
+    background-size: 100% 40px;
+    background-attachment: fixed;
   }
 }
 

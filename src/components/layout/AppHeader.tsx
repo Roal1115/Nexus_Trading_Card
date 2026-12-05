@@ -53,7 +53,7 @@ export function AppHeader() {
           Se decide con probablyAuthed (no con `player`) para no mostrar el header de invitado
           en desktop una fracción de segundo antes de que el sidebar aparezca. */}
       <header
-        className={`sticky top-0 z-40 border-b border-white/5 bg-black/40 backdrop-blur-xl ${
+        className={`sticky top-0 z-40 border-b border-border bg-card ${
           probablyAuthed ? "md:hidden" : ""
         }`}
       >
@@ -64,11 +64,11 @@ export function AppHeader() {
               to="/"
               className="flex items-center gap-2 whitespace-nowrap font-display text-lg font-bold tracking-tight"
             >
-              <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-primary/20 text-primary">
+              {/* Marca en blanco, igual que el sidebar: el cian queda para la acción principal. */}
+              <span className="inline-flex h-7 w-7 items-center justify-center text-foreground">
                 <Trophy size={16} />
               </span>
-              <span className="hidden sm:inline text-white">Trading Card</span>
-              <span className="hidden sm:inline text-primary">Nexus</span>
+              <span className="hidden sm:inline text-foreground">Trading Card Nexus</span>
             </Link>
             {!probablyAuthed && (
               <nav aria-label="Secciones" className="hidden items-center gap-1 md:flex">

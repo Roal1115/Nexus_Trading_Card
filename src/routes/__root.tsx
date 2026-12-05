@@ -271,7 +271,7 @@ function RootComponent() {
     <MotionConfig reducedMotion="user">
       <TCGProvider>
         <NexusAuthProvider>
-          <div className="min-h-dvh bg-radial-nexus md:flex">
+          <div className="bg-ruled min-h-dvh md:flex">
             {!isPanel && !isBare && <PlayerSidebar />}
             <div className="min-w-0 flex-1">
               {!isPanel && !isBare && <AppHeader />}

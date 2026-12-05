@@ -19,21 +19,6 @@
           "#d6f7ff"
         ]
       },
-      "accent-violet": {
-        "role": "secondary",
-        "displayName": "Violeta Nexus",
-        "canonical": "#9c5cff",
-        "tonalRamp": [
-          "#1f0b40",
-          "#33145f",
-          "#4b1f8a",
-          "#6630b8",
-          "#8247e6",
-          "#9c5cff",
-          "#c39dff",
-          "#ebdfff"
-        ]
-      },
       "night-navy": {
         "role": "neutral",
         "displayName": "Navy Nocturno",
@@ -199,7 +184,7 @@
       "refersTo": "button-outline",
       "description": "Acción secundaria.",
       "html": "<button class=\"ds-btn-outline\">Ver perfil</button>",
-      "css": ".ds-btn-outline { height:36px; padding:8px 16px; border:1px solid #17233d; border-radius:8px; background:#08111f; color:#f5f7fa; font:500 14px Inter, system-ui, sans-serif; cursor:pointer; transition:background-color .15s, color .15s; } .ds-btn-outline:hover { background:#9c5cff; color:#f5f7fa; } .ds-btn-outline:focus-visible { outline:2px solid #32d9ff; outline-offset:2px; }"
+      "css": ".ds-btn-outline { height:36px; padding:8px 16px; border:1px solid #17233d; border-radius:8px; background:#08111f; color:#f5f7fa; font:500 14px Inter, system-ui, sans-serif; cursor:pointer; transition:background-color .15s, color .15s; } .ds-btn-outline:hover { background:#17233d; color:#f5f7fa; } .ds-btn-outline:focus-visible { outline:2px solid #32d9ff; outline-offset:2px; }"
     },
     {
       "name": "Text Input",
@@ -395,7 +380,7 @@
     "northStar": "La Tabla Oficial",
     "overview": "Nexus debería leerse como la tabla de posiciones de una liga oficial: el rango y los números son el héroe, la información se ordena en filas y la autoridad viene de la sobriedad, no de los efectos. La meta es que el jugador lo sienta como la referencia oficial del circuito mexicano.\n\nEl sistema vive en un **tema oscuro único** (nunca hay tema claro): un fondo navy profundo, superficies navy sólidas un poco más claras, un solo acento cian y tipografía de tres familias (Space Grotesk para títulos, Inter para texto, JetBrains Mono para cifras). La jerarquía sale de la tipografía, el tamaño de las cifras y las líneas divisorias, nunca de los efectos. Glass con desenfoque, gradientes, glows y destellos quedaron fuera del sistema. Todavía aparecen en otras pantallas (146 líneas con `.glass` en 50 archivos, sobre todo paneles de staff) y son deuda a migrar. `/dashboard`, el ranking público (`/`), el perfil público del jugador, el directorio y la ficha de tienda (`/stores`, `/stores/$slug`), el resultado de un torneo (`/tournaments/$id`), el calendario (`/calendar`), Mis stats (`/my-stats`), Mis partidas (`/sessions`) y los detalles de torneo y de partida (`/sessions/tournament/$tournamentId`, `/sessions/$sessionId`) son las referencias de cómo debe verse.\n\nLa densidad es media: los paneles operativos (organizador, manager, admin) usan tablas que en móvil se convierten en tarjetas, y las superficies de jugador priorizan el rango y el historial reciente.",
     "keyCharacteristics": [
-      "Tema oscuro único, fondo `night-navy`; el halo radial del shell es lo único atmosférico que queda.",
+      "Tema oscuro único, fondo `night-navy` con renglones tenues cada 40px (`.bg-ruled`), sin halos ni gradientes difusos.",
       "Un acento cian que se usa con escasez: acción principal, estado activo y \"tu\" fila o rango.",
       "Números siempre en mono tabular (`font-mono-stat`); el rango es la cifra más grande de la pantalla.",
       "Superficies planas: `card-navy` sólido con borde de 1px, un solo nivel, sin tarjetas dentro de tarjetas.",

@@ -36,7 +36,7 @@ export function PanelBottomNav({
 
   return (
     <>
-      <div className="fixed inset-x-0 bottom-0 z-50 h-[calc(4rem+env(safe-area-inset-bottom))] border-t border-white/10 bg-black/95 backdrop-blur-xl md:hidden" />
+      <div className="fixed inset-x-0 bottom-0 z-50 h-[calc(4rem+env(safe-area-inset-bottom))] border-t border-border bg-card md:hidden" />
       <nav
         aria-label="Navegación del panel"
         className="fixed inset-x-0 bottom-0 z-50 flex items-center justify-around px-2 pb-[env(safe-area-inset-bottom)] pt-1.5 md:hidden"

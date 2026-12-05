@@ -4,7 +4,6 @@ description: Circuito nacional de ranking TCG en México — tema oscuro único,
 colors:
   primary: "#32d9ff"
   on-primary: "#08111f"
-  accent-violet: "#9c5cff"
   night-navy: "#08111f"
   card-navy: "#111a2e"
   raised-navy: "#17233d"
@@ -120,7 +119,7 @@ El sistema vive en un **tema oscuro único** (nunca hay tema claro): un fondo na
 La densidad es media: los paneles operativos (organizador, manager, admin) usan tablas que en móvil se convierten en tarjetas, y las superficies de jugador priorizan el rango y el historial reciente.
 
 **Key Characteristics:**
-- Tema oscuro único, fondo `night-navy`; el halo radial del shell es lo único atmosférico que queda.
+- Tema oscuro único, fondo `night-navy` con renglones tenues cada 40px (`.bg-ruled`, como una hoja de puntuación, fijos a la pantalla): sin halos, manchas de color ni gradientes difusos.
 - Un acento cian que se usa con escasez: acción principal, estado activo y "tu" fila o rango.
 - Números siempre en mono tabular (`font-mono-stat`); el rango es la cifra más grande de la pantalla.
 - Superficies planas: `card-navy` sólido con borde de 1px, un solo nivel, sin tarjetas dentro de tarjetas.
@@ -135,7 +134,7 @@ La paleta es un navy nocturno con un solo acento cian eléctrico y tres colores 
 - **Cian Circuito** (`primary`): el único color de marca. Se usa en la acción principal de cada pantalla, en el estado activo de la navegación, en el anillo de foco y para señalar "lo tuyo" (tu rango, tu fila). Sobre él el texto va en `on-primary` (navy).
 
 ### Secondary
-- **Violeta Nexus** (`accent-violet`): solo vive en el halo de fondo del shell (`.bg-radial-nexus`) y en el `accent` de hover de shadcn. No tiene un rol propio en el contenido y no se usa en gradientes nuevos.
+- **Sin violeta.** El halo violeta + cian del shell se quitó el 2026-12-05: era la señal más reconocible de UI genérica y el violeta no tenía otro rol. El `accent` de shadcn (hover y foco de menús y botones outline) es `raised-navy`.
 
 ### Neutral
 - **Navy Nocturno** (`night-navy`): fondo de página (`html`, `body`) y texto sobre cian.
@@ -198,7 +197,7 @@ El ritmo de espaciado sigue la escala de Tailwind de 4px. Lo más común es `gap
 
 ## Elevation & Depth
 
-El sistema es **plano, con capas tonales**. La profundidad sale de pasar de `night-navy` (página) a `card-navy` (superficie) y a `raised-navy` (controles y segmentados), con un borde `panel-border` de 1px. El contenido no lleva sombras. La única elevación real es la de lo que flota sobre la página: modales, popovers y menús. El halo radial del shell (`.bg-radial-nexus`) se queda como fondo de la app, pero no se repite dentro del contenido.
+El sistema es **plano, con capas tonales**. La profundidad sale de pasar de `night-navy` (página) a `card-navy` (superficie) y a `raised-navy` (controles y segmentados), con un borde `panel-border` de 1px. El contenido no lleva sombras. La única elevación real es la de lo que flota sobre la página: modales, popovers y menús. El fondo de la app es `night-navy` con los renglones de `.bg-ruled`; el header de invitado y las barras inferiores son `card-navy` sólido con borde, sin desenfoque.
 
 ### Shadow Vocabulary
 - **Sombra flotante** (`box-shadow` `shadow-2xl` de Tailwind): solo para modales y popovers, que flotan sobre la página.
@@ -210,7 +209,7 @@ El sistema es **plano, con capas tonales**. La profundidad sale de pasar de `nig
 **The One Surface Rule.** Una superficie nunca contiene otra superficie con fondo y borde propios. Dentro de una tarjeta se separa con líneas (`divide-border`) y espacio.
 
 ### Legado a migrar
-`.glass`, `.glow-primary`, `.glow-accent`, `.gradient-*` y el naranja `rgba(232,106,34,…)` (ese sigue en el thumb del scrollbar) siguen en `src/styles.css` y en 35 archivos de otras pantallas (103 líneas con `.glass`, 11 con `backdrop-blur`), sobre todo en Admin (8 rutas), TCG Manager (5) y componentes compartidos con ellos. Lo mismo pasa con las etiquetas `uppercase tracking-*` (126 usos en 41 archivos). No se usan en trabajo nuevo; se eliminan conforme se migre cada pantalla.
+`.glass` y el naranja `rgba(232,106,34,…)` (ese sigue en el thumb del scrollbar) siguen en `src/styles.css` y en 35 archivos de otras pantallas (103 líneas con `.glass`, 11 con `backdrop-blur`), sobre todo en Admin (8 rutas), TCG Manager (5) y componentes compartidos con ellos. Lo mismo pasa con las etiquetas `uppercase tracking-*` (126 usos en 41 archivos). No se usan en trabajo nuevo; se eliminan conforme se migre cada pantalla.
 
 **Deuda conocida del panel del organizador** (de las críticas del 19 nov: Estadísticas 19/40 antes de migrar, Torneos 22/40 y Datos de la tienda 21/40, ambas antes de las correcciones):
 - La lista y el detalle de jugador (`PlayersBrowser`, `PlayerStaffView`) y el detalle de torneo de Admin y TCG Manager (`tournament-detail.tsx`, parte de revisor) siguen en el estilo anterior.

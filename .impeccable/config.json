@@ -54,6 +54,12 @@
         ],
         "createdAt": "2026-11-29T00:10:12.830Z",
         "reason": "Copies the panel's real background behind the screenshots; user confirmed the videos use the app's current look"
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-05T21:38:47.232Z",
+        "reason": "DESIGN.md fija Inter como fuente de texto del sistema (Space Grotesk títulos, Inter texto, JetBrains Mono cifras); hallazgo previo a esta sesión"
       }
     ]
   }
