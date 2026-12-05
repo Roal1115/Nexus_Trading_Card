@@ -605,8 +605,8 @@ function PublicProfilePage() {
 
             <PlayerCardShare
               url={`https://mxntcg.lovable.app/players/${profile.geek_tag}`}
-              title={`${profile.geek_tag} — TCG League`}
-              text={`Mira el ranking de ${profile.geek_tag} en TCG League 🏆`}
+              title={`${profile.geek_tag} — Nexus`}
+              text={`Mira el ranking de ${profile.geek_tag} en Nexus 🏆`}
               className={BTN_OUTLINE}
               cardData={{
                 nexusTag: profile.geek_tag,

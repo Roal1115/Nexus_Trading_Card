@@ -645,7 +645,7 @@ function Step2({
                     <Field
                       id={inputId}
                       label={config.label}
-                      hint="Requerido para participar en el circuito"
+                      hint="Requerido para el circuito. Con este ID recuperas los torneos que ya jugaste."
                     >
                       <input
                         {...fieldProps(inputId, { hint: true })}
