@@ -338,9 +338,12 @@ function LeaderboardPage() {
     ? Object.fromEntries(Object.entries(allBandLeaders).filter(([id]) => id === viewer?.id))
     : allBandLeaders;
   const bandStats = {
+    // Las tres cifras hablan del mismo periodo y alcance: quién sumó, dónde y cuántos torneos.
     players: bandRows.length,
-    // La Tabla General no se filtra por tienda; la mensual sí.
-    stores: period === "monthly" && selectedStore ? 1 : visibleStores.length,
+    stores:
+      (period === "semestral"
+        ? boardQuery.data?.semestral_stores
+        : boardQuery.data?.monthly_stores) ?? 0,
     tournaments:
       (period === "semestral"
         ? boardQuery.data?.semestral_tournaments
