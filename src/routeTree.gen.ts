@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as CalendarRouteImport } from './routes/calendar'
 import { Route as CheckInboxRouteImport } from './routes/check-inbox'
+import { Route as CircuitoRouteImport } from './routes/circuito'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as FaqRouteImport } from './routes/faq'
 import { Route as LoginRouteImport } from './routes/login'
@@ -109,6 +110,11 @@ const CalendarRoute = CalendarRouteImport.update({
 const CheckInboxRoute = CheckInboxRouteImport.update({
   id: '/check-inbox',
   path: '/check-inbox',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CircuitoRoute = CircuitoRouteImport.update({
+  id: '/circuito',
+  path: '/circuito',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DashboardRoute = DashboardRouteImport.update({
@@ -511,6 +517,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRouteWithChildren
   '/calendar': typeof CalendarRoute
   '/check-inbox': typeof CheckInboxRoute
+  '/circuito': typeof CircuitoRoute
   '/dashboard': typeof DashboardRoute
   '/faq': typeof FaqRoute
   '/login': typeof LoginRoute
@@ -593,6 +600,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/calendar': typeof CalendarRoute
   '/check-inbox': typeof CheckInboxRoute
+  '/circuito': typeof CircuitoRoute
   '/dashboard': typeof DashboardRoute
   '/faq': typeof FaqRoute
   '/login': typeof LoginRoute
@@ -672,6 +680,7 @@ export interface FileRoutesById {
   '/admin': typeof AdminRouteWithChildren
   '/calendar': typeof CalendarRoute
   '/check-inbox': typeof CheckInboxRoute
+  '/circuito': typeof CircuitoRoute
   '/dashboard': typeof DashboardRoute
   '/faq': typeof FaqRoute
   '/login': typeof LoginRoute
@@ -757,6 +766,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/calendar'
     | '/check-inbox'
+    | '/circuito'
     | '/dashboard'
     | '/faq'
     | '/login'
@@ -839,6 +849,7 @@ export interface FileRouteTypes {
     | '/'
     | '/calendar'
     | '/check-inbox'
+    | '/circuito'
     | '/dashboard'
     | '/faq'
     | '/login'
@@ -917,6 +928,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/calendar'
     | '/check-inbox'
+    | '/circuito'
     | '/dashboard'
     | '/faq'
     | '/login'
@@ -1001,6 +1013,7 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRouteWithChildren
   CalendarRoute: typeof CalendarRoute
   CheckInboxRoute: typeof CheckInboxRoute
+  CircuitoRoute: typeof CircuitoRoute
   DashboardRoute: typeof DashboardRoute
   FaqRoute: typeof FaqRoute
   LoginRoute: typeof LoginRoute
@@ -1051,6 +1064,13 @@ declare module '@tanstack/react-router' {
       path: '/check-inbox'
       fullPath: '/check-inbox'
       preLoaderRoute: typeof CheckInboxRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/circuito': {
+      id: '/circuito'
+      path: '/circuito'
+      fullPath: '/circuito'
+      preLoaderRoute: typeof CircuitoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dashboard': {
@@ -1771,6 +1791,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRouteWithChildren,
   CalendarRoute: CalendarRoute,
   CheckInboxRoute: CheckInboxRoute,
+  CircuitoRoute: CircuitoRoute,
   DashboardRoute: DashboardRoute,
   FaqRoute: FaqRoute,
   LoginRoute: LoginRoute,

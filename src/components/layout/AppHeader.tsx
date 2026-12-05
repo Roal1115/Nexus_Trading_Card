@@ -15,6 +15,7 @@ const GUEST_LINKS = [
   { to: "/playoffs", label: "Playoffs" },
   { to: "/meta", label: "Meta" },
   { to: "/stores", label: "Tiendas" },
+  { to: "/circuito", label: "Cómo funciona" },
   { to: "/faq", label: "FAQ" },
 ];
 
@@ -118,8 +119,12 @@ export function AppHeader() {
                   </Link>
                 )}
                 {pathname !== "/signup" && (
-                  // En las pantallas de acceso el cian es del formulario; aquí va neutro.
-                  <Link to="/signup" className={isAuthPage ? BTN_OUTLINE : BTN_PRIMARY}>
+                  // En las pantallas de acceso el cian es del formulario, y en /circuito de
+                  // "Ver el ranking"; ahí este botón va neutro.
+                  <Link
+                    to="/signup"
+                    className={isAuthPage || pathname === "/circuito" ? BTN_OUTLINE : BTN_PRIMARY}
+                  >
                     Crear cuenta
                   </Link>
                 )}

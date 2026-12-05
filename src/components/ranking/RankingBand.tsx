@@ -29,7 +29,12 @@ function fmtPts(n: number): string {
 
 /** Cuenta hacia `target` (ease-out exponencial): desde 0 en la entrada y desde el valor
  *  mostrado cuando cambia (otro mes, mensual ↔ general). Sin animar, devuelve el valor. */
-function useCountUp(target: number, fromZero: boolean, enabled: boolean, delayMs: number): number {
+export function useCountUp(
+  target: number,
+  fromZero: boolean,
+  enabled: boolean,
+  delayMs: number,
+): number {
   const [value, setValue] = useState(fromZero && enabled ? 0 : target);
   const shown = useRef(value);
   shown.current = value;
@@ -285,6 +290,7 @@ export function RankingBand({
   const myIndex = viewerTag ? rows.findIndex((r) => r.geek_tag === viewerTag) : -1;
   const me = myIndex >= 0 ? rows[myIndex] : undefined;
   const above = myIndex > 0 ? rows[myIndex - 1] : undefined;
+  const showStory = audience === "player" || (audienceLoading && audience !== "staff");
 
   return (
     <section
@@ -299,16 +305,15 @@ export function RankingBand({
       </ol>
 
       <div className="grid gap-4 border-t border-border px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-8 sm:p-5">
-        {audience !== "staff" && (
-          // Visitante en celular: sin pitch (el header ya trae "Crear cuenta") para que
-          // las primeras filas de la tabla entren en la primera pantalla.
-          <div className={`sm:min-h-[84px] ${audience === "visitor" ? "hidden sm:block" : ""}`}>
+        {/* Al visitante lo explica /circuito, enlazado bajo el título del ranking (index.tsx). */}
+        {showStory && (
+          <div className="sm:min-h-[84px]">
             {audienceLoading ? (
               <div className="space-y-2" aria-hidden="true">
                 <div className="h-3 w-32 animate-pulse rounded bg-white/[0.06]" />
                 <div className="h-8 w-24 animate-pulse rounded bg-white/[0.06]" />
               </div>
-            ) : audience === "player" ? (
+            ) : (
               <PlayerStory
                 me={me}
                 above={above}
@@ -316,28 +321,13 @@ export function RankingBand({
                 scopeLabel={scopeLabel}
                 showDelta={showDelta}
               />
-            ) : (
-              <div className="flex flex-col items-start gap-3">
-                <p className="text-sm text-foreground-secondary">
-                  Sigue tu lugar, tus partidas y tus stats.
-                </p>
-                <Link
-                  to="/signup"
-                  // Neutro: el "Crear cuenta" cian del header es la única acción principal.
-                  className="inline-flex min-h-11 items-center justify-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:min-h-9"
-                >
-                  Crear cuenta
-                </Link>
-              </div>
             )}
           </div>
         )}
         {/* En celular, una sola línea "241 Jugadores · 52 Tiendas · 191 Torneos": apiladas
             empujaban la tabla fuera de la primera pantalla. */}
         <dl
-          className={`flex flex-wrap gap-x-4 gap-y-1 sm:gap-x-8 ${
-            audience === "staff" ? "sm:col-span-2" : ""
-          }`}
+          className={`flex flex-wrap gap-x-4 gap-y-1 sm:gap-x-8 ${showStory ? "" : "sm:col-span-2"}`}
         >
           {(
             [

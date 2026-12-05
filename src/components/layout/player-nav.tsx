@@ -2,6 +2,7 @@ import {
   BarChart3,
   CalendarDays,
   CircleHelp,
+  Info,
   Layers,
   LayoutDashboard,
   ListOrdered,
@@ -54,6 +55,7 @@ export function playerNavSections(role: string, nexusTag?: string): SidebarSecti
         { to: "/playoffs", label: "Playoffs", icon: <Medal size={16} /> },
         { to: "/stores", label: "Tiendas", icon: <Store size={16} /> },
         { to: "/meta", label: "Meta", icon: <TrendingUp size={16} /> },
+        { to: "/circuito", label: "Cómo funciona", icon: <Info size={16} /> },
       ],
     },
     {
