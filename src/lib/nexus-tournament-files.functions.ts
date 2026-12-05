@@ -5,10 +5,8 @@ import { requireNexusOrganizer } from "./nexus-auth.middleware";
 import { assertManagerOwnsGame } from "./nexus-manager-shared";
 import { tournamentFilePath, tournamentIdOfFile } from "./tournament-file";
 
-// Traen Bandai IDs y nombres: el enlace dura lo justo para abrirlo y solo lo pide el staff
-// de ese torneo. Nunca se guarda un enlace que siga sirviendo después.
-const LINK_SECONDS = 300;
-
+// Traen Bandai IDs y nombres: se descargan directo en el servidor tras validar permisos
+// vigentes, sin emitir URLs firmadas que sigan activas si se revoca el rol.
 export const getTournamentFileUrl = createServerFn({ method: "POST" })
   .middleware([requireNexusOrganizer])
   .inputValidator((d: { file: string }) => z.object({ file: z.string().max(2048) }).parse(d))
@@ -35,9 +33,17 @@ export const getTournamentFileUrl = createServerFn({ method: "POST" })
       await assertManagerOwnsGame(admin, player, tournament.game_id);
     }
 
-    const { data: signed, error: signError } = await admin.storage
+    const { data: blob, error: dlError } = await admin.storage
       .from("tournament-files")
-      .createSignedUrl(path, LINK_SECONDS);
-    if (signError || !signed) throw new Error("No se pudo abrir el archivo");
-    return { url: signed.signedUrl };
+      .download(path);
+    if (dlError || !blob) throw new Error("No se pudo abrir el archivo");
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = "";
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!);
+    const filename = path.split("/").pop() || "torneo.csv";
+    return {
+      base64: btoa(binary),
+      contentType: blob.type || "text/csv;charset=utf-8",
+      filename,
+    };
   });

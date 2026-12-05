@@ -655,6 +655,7 @@ export const getActiveLeaguesForStore = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { admin, player } = context;
     if (player.role === "tcg_manager") return { leagues: [] };
+    await assertOwnsStore(admin, player, data.store_id);
 
     const { data: store, error: se } = await admin
       .from("stores")

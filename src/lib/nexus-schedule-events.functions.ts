@@ -488,7 +488,7 @@ export const getStoreFichas = createServerFn({ method: "POST" })
       .select("*, games(name)")
       .eq("store_id", data.store_id)
       .eq("season_id", season.id)
-      .neq("status", "rejected")
+      .eq("status", "approved")
       .order("created_at", { ascending: false });
     if (error) failDb(error);
 
@@ -504,19 +504,22 @@ export const getStoreFichas = createServerFn({ method: "POST" })
         pool_percent: v.pool_percent as number | null,
         effective_date: v.effective_date as string,
       };
-    const items = Array.from(byGame.values(), (versions) => {
+    const items = Array.from(byGame.values()).flatMap((versions) => {
       const { current, upcoming } = pickFichaVersions(versions, today);
-      const source = current ?? upcoming ?? versions[0];
-      return {
-        game_id: source.game_id as string,
-        game_name: source.games?.name ?? "—",
-        current: terms(current),
-        upcoming: terms(upcoming),
-        format: source.format as string | null,
-        capacity: source.capacity as number | null,
-        registration_time: (source.registration_time?.slice(0, 5) ?? null) as string | null,
-        notes: source.notes as string | null,
-      };
+      const source = current ?? upcoming;
+      if (!source) return [];
+      return [
+        {
+          game_id: source.game_id as string,
+          game_name: source.games?.name ?? "—",
+          current: terms(current),
+          upcoming: terms(upcoming),
+          format: source.format as string | null,
+          capacity: source.capacity as number | null,
+          registration_time: (source.registration_time?.slice(0, 5) ?? null) as string | null,
+          notes: source.notes as string | null,
+        },
+      ];
     });
     return { season_name: season.name, items };
   });

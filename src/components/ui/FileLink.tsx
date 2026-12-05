@@ -27,15 +27,21 @@ export function FileLink({
     );
   }
   const onOpen = async () => {
-    // Se abre antes de esperar al servidor: después del await el navegador lo bloquearía.
-    const tab = window.open("", "_blank");
     setOpening(true);
     try {
-      const { url: signedUrl } = await fetchUrl({ data: { file: url } });
-      if (tab) tab.location.href = signedUrl;
-      else window.location.href = signedUrl;
+      const { base64, contentType, filename } = await fetchUrl({ data: { file: url } });
+      const raw = atob(base64);
+      const bytes = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+      const blobUrl = URL.createObjectURL(new Blob([bytes], { type: contentType }));
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
     } catch (e: any) {
-      tab?.close();
       toast.error(e?.message ?? "No se pudo abrir el archivo");
     } finally {
       setOpening(false);

@@ -83,6 +83,7 @@ async function fetchTournamentRounds(
               "tournament_id, round_number, player_id, opponent_player_id, player_leader_id, opponent_leader_id, won_match, turn_order",
             )
             .in("tournament_id", batch)
+            .eq("status", "confirmed")
             .eq("is_bye", false)
             .not("won_match", "is", null)
             .order("id")
@@ -174,6 +175,7 @@ async function computeTournamentWinsByLeader(
         .from("tournament_round_results")
         .select("tournament_id, player_id, player_leader_id")
         .in("tournament_id", batch)
+        .eq("status", "confirmed")
         .eq("is_bye", false)
         .not("player_leader_id", "is", null)
         .order("id")
