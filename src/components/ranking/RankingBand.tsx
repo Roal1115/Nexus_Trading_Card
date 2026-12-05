@@ -304,10 +304,12 @@ export function RankingBand({
         ))}
       </ol>
 
-      <div className="grid gap-4 border-t border-border px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-8 sm:p-5">
+      {/* En escritorio (@3xl, el mismo corte que el podio) las cifras van en 3 columnas
+          alineadas con las del podio, y la historia del jugador ocupa su propia fila. */}
+      <div className="grid gap-4 border-t border-border px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-8 sm:p-5 @3xl:block @3xl:p-0">
         {/* Al visitante lo explica /circuito, enlazado bajo el título del ranking (index.tsx). */}
         {showStory && (
-          <div className="sm:min-h-[84px]">
+          <div className="sm:min-h-[84px] @3xl:border-b @3xl:border-border @3xl:p-4 @5xl:p-5">
             {audienceLoading ? (
               <div className="space-y-2" aria-hidden="true">
                 <div className="h-3 w-32 animate-pulse rounded bg-white/[0.06]" />
@@ -327,24 +329,25 @@ export function RankingBand({
         {/* En celular, una sola línea "241 Jugadores · 52 Tiendas · 191 Torneos": apiladas
             empujaban la tabla fuera de la primera pantalla. */}
         <dl
-          className={`flex flex-wrap gap-x-4 gap-y-1 sm:gap-x-8 ${showStory ? "" : "sm:col-span-2"}`}
+          className={`flex flex-wrap gap-x-4 gap-y-1 sm:gap-x-8 @3xl:grid @3xl:grid-cols-3 @3xl:gap-0 @3xl:divide-x @3xl:divide-border ${showStory ? "" : "sm:col-span-2"}`}
         >
           {(
             [
-              ["Jugadores", "Jugadores", stats.players],
-              ["Tiendas", "Tiendas", stats.stores],
-              [stats.tournamentsLabel, "Torneos", stats.tournaments],
+              // [etiqueta larga, corta en singular, corta en plural, valor]
+              ["Jugadores con puntos", "Jugador", "Jugadores", stats.players],
+              ["Tiendas con torneos", "Tienda", "Tiendas", stats.stores],
+              [stats.tournamentsLabel, "Torneo", "Torneos", stats.tournaments],
             ] as const
-          ).map(([label, short, value]) => (
+          ).map(([label, one, many, value]) => (
             <div
               key={label}
-              className="flex flex-row-reverse items-baseline justify-end gap-1.5 sm:block"
+              className="flex flex-row-reverse items-baseline justify-end gap-1.5 sm:block @3xl:px-4 @3xl:py-3 @5xl:px-5"
             >
               <dt className="text-sm text-foreground-secondary sm:text-xs sm:text-foreground-subtle">
-                <span className="sm:hidden">{short}</span>
+                <span className="sm:hidden">{value === 1 ? one : many}</span>
                 <span className="hidden sm:inline">{label}</span>
               </dt>
-              <dd className="font-mono-stat text-sm font-semibold text-foreground sm:text-lg">
+              <dd className="font-mono-stat text-sm font-semibold text-foreground sm:text-lg @5xl:text-xl">
                 {value.toLocaleString("es-MX")}
               </dd>
             </div>

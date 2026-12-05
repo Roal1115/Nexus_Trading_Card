@@ -321,6 +321,9 @@ export const getLeaderboard = createServerFn({ method: "POST" })
       semestral_leaders: podiumLeaders[1],
       monthly_tournaments: new Set(monthScoped.map((r) => r.tournament_id)).size,
       semestral_tournaments: new Set(scopedSeason.map((r) => r.tournament_id)).size,
+      // Tiendas que jugaron en el periodo: mismo alcance que los torneos de arriba.
+      monthly_stores: new Set(monthScoped.map((r) => r.tournaments.store_id)).size,
+      semestral_stores: new Set(scopedSeason.map((r) => r.tournaments.store_id)).size,
       month_label: monthLabel(monthValue),
       semester_label: season?.name ?? "Sin temporada activa",
       month_value: monthValue,
