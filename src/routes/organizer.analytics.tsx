@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import { Loader2, HelpCircle } from "lucide-react";
-import { toast } from "sonner";
 import {
   PLAYER_STATUS_COLORS,
   PLAYER_STATUS_HELP,
@@ -362,6 +361,7 @@ function OrganizerAnalytics() {
 
   const [data, setData] = useState<AnalyticsResult | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
@@ -374,6 +374,7 @@ function OrganizerAnalytics() {
     leagueId?: string | null,
   ) => {
     setLoading(true);
+    setFailed(false);
     try {
       const res = await fetchAnalytics({
         data: {
@@ -386,8 +387,9 @@ function OrganizerAnalytics() {
       setData(res);
       if (!df) setDateFrom(res.range.start);
       if (!dt) setDateTo(res.range.end);
-    } catch (e) {
-      toast.error(String((e as Error).message ?? e));
+    } catch {
+      // Un fallo no es "sin datos": se muestra en la página con Reintentar, no en un toast.
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -460,52 +462,29 @@ function OrganizerAnalytics() {
 
   if (!data) {
     return (
-      <div className="p-6 text-center text-muted-foreground">
-        No se pudo cargar la información. Asegúrate de tener una tienda asignada con torneos.
+      <div className="mx-auto max-w-6xl p-4 md:p-6">
+        <h1 className="text-2xl font-bold md:text-3xl">Estadísticas de tu tienda</h1>
+        <div className="mt-6">
+          <InlineError onRetry={handleApplyRange}>No pudimos cargar tus estadísticas.</InlineError>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="@container mx-auto max-w-6xl space-y-6 p-4 md:p-6">
-      <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-bold">Estadísticas de tu tienda</h1>
-          <p className="text-sm text-muted-foreground">
-            Visualiza la actividad y retención de tus jugadores.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="date-from" className="text-xs">
-              Desde
-            </Label>
-            <Input
-              id="date-from"
-              type="date"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="[color-scheme:dark]"
-            />
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="date-to" className="text-xs">
-              Hasta
-            </Label>
-            <Input
-              id="date-to"
-              type="date"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="[color-scheme:dark]"
-            />
-          </div>
-          <Button onClick={handleApplyRange} disabled={loading}>
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Aplicar"}
-          </Button>
-        </div>
+      <div>
+        <h1 className="text-2xl md:text-3xl font-bold">Estadísticas de tu tienda</h1>
+        <p className="text-sm text-muted-foreground">
+          Visualiza la actividad y retención de tus jugadores.
+        </p>
       </div>
+
+      {failed && (
+        <InlineError onRetry={handleApplyRange}>
+          No pudimos aplicar estos filtros. Las cifras de abajo son del filtro anterior.
+        </InlineError>
+      )}
 
       {/* Liga (Circuito Nacional vs. ligas internas, nunca se mezclan) + TCG */}
       <ScopeFilters
@@ -563,14 +542,43 @@ function OrganizerAnalytics() {
         </Link>
       </section>
 
-      {/* Cifras del periodo elegido arriba */}
-      <section className={SECTION}>
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 className="text-xl font-semibold">En el periodo</h2>
-          <p className="font-mono-stat text-sm text-foreground-subtle">
-            {fmtDay(data.range.start)} – {fmtDay(data.range.end)}
-          </p>
+      {/* Todo lo de aquí abajo usa estas fechas; lo de arriba es "a fecha de hoy" y Marketing,
+          al final, sus propios 30 días. Las fechas viven junto a lo que filtran. */}
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-t border-border pt-6">
+        <p className="text-sm text-foreground-secondary">Las fechas aplican a todo lo de abajo.</p>
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="date-from" className="text-xs">
+              Desde
+            </Label>
+            <Input
+              id="date-from"
+              type="date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              className="h-11 [color-scheme:dark] sm:h-9"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="date-to" className="text-xs">
+              Hasta
+            </Label>
+            <Input
+              id="date-to"
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="h-11 [color-scheme:dark] sm:h-9"
+            />
+          </div>
+          <Button onClick={handleApplyRange} disabled={loading} className="h-11 sm:h-9">
+            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Aplicar"}
+          </Button>
         </div>
+      </div>
+
+      <section className={SECTION}>
+        <h2 className="text-xl font-semibold">En el periodo</h2>
         <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-border pt-4 @2xl:grid-cols-3">
           <Stat label="Jugadores únicos en el periodo" value={data.total_players} />
           <Stat
@@ -595,19 +603,26 @@ function OrganizerAnalytics() {
       {/* Jugadores nuevos vs. los que regresan por semana */}
       <div className={SECTION}>
         <h2 className="text-xl font-semibold mb-1">Nuevos y los que regresan</h2>
-        <p className="text-xs text-muted-foreground mb-3">
-          Nuevo = primera vez que juega en esta tienda. Bajas (en negativo) = jugadores que esa
-          semana cumplen 3 torneos de la tienda sin venir (pasan a "Por recuperar").
+        <p className="mb-3 text-sm text-foreground-secondary">
+          Por semana con torneo. Nuevo = primera vez que juega en esta tienda. Bajas (en negativo) =
+          jugadores que esa semana cumplen 3 torneos de la tienda sin venir (pasan a "Por
+          recuperar").
         </p>
         <ResponsiveContainer width="100%" height={220}>
-          <BarChart data={data.attendance_trend} barCategoryGap="30%" stackOffset="sign">
+          <BarChart
+            // Solo semanas con asistencia: una semana sin torneo en cero parece una caída.
+            data={data.attendance_trend.filter((w) => w.new_players + w.returning_players > 0)}
+            barCategoryGap="30%"
+            stackOffset="sign"
+          >
             <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} vertical={false} />
-            <XAxis dataKey="week_start" {...AXIS} />
+            <XAxis dataKey="week_start" tickFormatter={fmtDay} {...AXIS} />
             <YAxis allowDecimals={false} {...AXIS} />
             <ReferenceLine y={0} stroke="var(--foreground-subtle)" strokeWidth={1.5} />
             <Tooltip
               {...TOOLTIP}
               cursor={{ fill: "rgba(255,255,255,0.04)" }}
+              labelFormatter={(label) => `Semana del ${fmtDay(String(label))}`}
               formatter={(value, name) => {
                 const label =
                   name === "new_players"
@@ -661,43 +676,48 @@ function OrganizerAnalytics() {
         <ScopeTable from={data.range.start} to={data.range.end} gameId={selectedGameId} />
       )}
 
-      {/* Visitas a la página pública de la tienda */}
-      <StorePageViewsCard />
+      {/* Desglose por TCG: con un solo TCG (o filtrado a uno) repetiría "En el periodo". */}
+      {data.game_breakdown.length > 1 && !selectedGameId && (
+        <section className={SECTION}>
+          <h2 className="text-xl font-semibold">Por TCG</h2>
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="border-y border-border text-left text-foreground-secondary">
+                <tr>
+                  <th scope="col" className="px-2 py-2 font-medium sm:px-3">
+                    TCG
+                  </th>
+                  <th scope="col" className="px-2 py-2 text-right font-medium sm:px-3">
+                    Jugadores únicos
+                  </th>
+                  <th scope="col" className="px-2 py-2 text-right font-medium sm:px-3">
+                    Asistencias
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {data.game_breakdown.map((g) => (
+                  <tr key={g.game_name}>
+                    <th scope="row" className="px-2 py-2 text-left font-medium sm:px-3">
+                      {g.game_name}
+                    </th>
+                    <td className="px-2 py-2 text-right font-mono-stat tabular-nums sm:px-3">
+                      {g.players}
+                    </td>
+                    <td className="px-2 py-2 text-right font-mono-stat tabular-nums sm:px-3">
+                      {g.total_entries}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
-      {/* Desglose por TCG */}
-      <div>
-        <div className={SECTION}>
-          <h2 className="text-xl font-semibold mb-3">Desglose por TCG</h2>
-          {data.game_breakdown.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Esta tienda no tiene TCGs configurados.</p>
-          ) : (
-            <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={data.game_breakdown}>
-                <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} />
-                <XAxis dataKey="game_name" {...AXIS} />
-                <YAxis allowDecimals={false} {...AXIS} />
-                <Tooltip {...TOOLTIP} cursor={false} />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar
-                  dataKey="players"
-                  name="Jugadores únicos"
-                  fill={CHART.primary}
-                  radius={[4, 4, 0, 0]}
-                  isAnimationActive
-                  animationDuration={800}
-                />
-                <Bar
-                  dataKey="total_entries"
-                  name="Asistencias totales"
-                  fill={CHART.muted}
-                  radius={[4, 4, 0, 0]}
-                  isAnimationActive
-                  animationDuration={800}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </div>
+      {/* Visitas a la página pública: ventana fija de 30 días, por eso va al final y aparte. */}
+      <div className="border-t border-border pt-6">
+        <StorePageViewsCard />
       </div>
     </div>
   );

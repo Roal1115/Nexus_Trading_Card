@@ -46,14 +46,19 @@ export function PanelBottomNav({
           const active = isActivePath(pathname, item);
           const label = item.badge ? `${item.label}, ${item.badge} pendientes` : item.label;
           if (item.primary) {
+            // Plano y dentro de la barra, con etiqueta como las demás: el cian ya lo distingue.
             return (
               <Link
                 key={item.to}
                 to={item.to}
                 aria-label={item.label}
-                className={`relative -top-3 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/20 transition-transform active:scale-95 ${focusRing}`}
+                className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-xs font-medium text-foreground transition active:scale-95 ${focusRing}`}
               >
-                <Icon size={20} aria-hidden />
+                <span className="-my-1 flex h-7 w-11 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                  <Icon size={18} aria-hidden />
+                </span>
+                {/* ponytail: la acción principal de los 3 paneles es subir; "Subir torneo" no cabe a 375px. */}
+                <span aria-hidden>Subir</span>
               </Link>
             );
           }
@@ -63,7 +68,7 @@ export function PanelBottomNav({
               to={item.to}
               activeOptions={{ exact: !!item.exact, includeSearch: false }}
               aria-label={label}
-              className={`relative flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-[11px] font-medium transition active:scale-95 ${focusRing} ${
+              className={`relative flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-xs font-medium transition active:scale-95 ${focusRing} ${
                 active ? "text-primary" : "text-gray-400"
               }`}
             >
@@ -72,7 +77,7 @@ export function PanelBottomNav({
                 {!!item.badge && (
                   <span
                     aria-hidden
-                    className="absolute -right-2 -top-1 min-w-4 rounded-full bg-primary px-1 text-center text-[10px] font-bold leading-4 text-primary-foreground"
+                    className="absolute -right-2 -top-1 min-w-4 rounded-full bg-primary px-1 text-center text-xs font-bold leading-4 text-primary-foreground"
                   >
                     {item.badge > 99 ? "99+" : item.badge}
                   </span>
@@ -93,7 +98,7 @@ export function PanelBottomNav({
           onClick={onMore}
           aria-label="Más opciones del menú"
           aria-expanded={moreOpen}
-          className={`relative flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-[11px] font-medium transition active:scale-95 ${focusRing} ${
+          className={`relative flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-xs font-medium transition active:scale-95 ${focusRing} ${
             inMore ? "text-primary" : "text-gray-400"
           }`}
         >

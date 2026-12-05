@@ -4,10 +4,10 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { tournamentRoundsQuery } from "@/lib/dashboard-queries";
 import { AppealForm } from "@/components/tournament-tracker/AppealForm";
-import { cleanLeaderName } from "@/components/tournament-tracker/round-ui";
+import { cleanLeaderName, fmtRecord } from "@/components/tournament-tracker/round-ui";
 import { AnimatePresence } from "framer-motion";
 import { confirmRoundResult } from "@/lib/nexus-tournament-tracker.functions";
-// En lucide-react agrega:
+import { BTN_OUTLINE, InlineError } from "@/components/stores/store-ui";
 import {
   ChevronDown,
   Pencil,
@@ -41,7 +41,7 @@ function SummaryCard({
   });
 
   return (
-    <div className="mb-4 rounded-xl border border-white/10 bg-white/[0.03] p-4">
+    <div className="border-b border-border pb-4">
       <p className="text-sm font-bold text-foreground">{summary.store_name ?? "—"}</p>
       <p className="text-xs text-foreground-subtle">{dateLabel}</p>
 
@@ -50,44 +50,39 @@ function SummaryCard({
           <img
             src={leader.card_image}
             alt={leader.base_name}
-            className="h-14 w-10 flex-shrink-0 rounded-md border border-white/10 object-cover"
+            className="h-14 w-10 flex-shrink-0 rounded-md border border-border object-cover"
           />
         ) : (
-          <div className="flex h-14 w-10 flex-shrink-0 items-center justify-center rounded-md border border-white/10 bg-black/30">
+          <div className="flex h-14 w-10 flex-shrink-0 items-center justify-center rounded-md border border-border bg-secondary">
             <ShieldQuestion size={16} className="text-foreground-subtle" />
           </div>
         )}
-        <div>
-          <p className="text-xs uppercase tracking-widest text-foreground-subtle">Leader</p>
-          <p className="text-sm font-semibold text-foreground">{leader?.base_name ?? "—"}</p>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-foreground">
+            {leader?.base_name ?? "Sin leader"}
+          </p>
+          <p className="mt-0.5 font-mono-stat text-xl font-bold text-foreground">
+            {fmtRecord(summary.wins, summary.losses)}
+            {summary.win_rate !== null && (
+              <span className="ml-2 text-sm font-semibold text-foreground-secondary">
+                {summary.win_rate}%
+              </span>
+            )}
+          </p>
         </div>
-      </div>
-
-      <div className="mt-3 text-center">
-        <p className="text-xs uppercase tracking-widest text-foreground-subtle">Récord</p>
-        <p className="mt-0.5 text-2xl font-bold text-foreground">
-          {summary.wins}-{summary.losses}
-          {summary.win_rate !== null && (
-            <span className="ml-2 text-base font-semibold text-emerald-400">
-              {summary.win_rate}%
-            </span>
-          )}
-        </p>
       </div>
 
       {summary.toughest_opponent_tag && (
-        <div className="mt-3 flex items-center gap-1.5 rounded-md bg-black/20 px-2.5 py-1.5 text-xs text-foreground-secondary whitespace-nowrap overflow-x-auto">
-          <TrendingDown size={12} className="text-amber-400 flex-shrink-0" />
-          <span className="flex-shrink-0">Rival más difícil:</span>
-          <span className="font-semibold text-foreground flex-shrink-0">
-            {summary.toughest_opponent_tag}
-          </span>
+        <p className="mt-3 flex items-center gap-1.5 text-xs text-foreground-secondary">
+          <TrendingDown size={12} className="flex-shrink-0 text-foreground-subtle" aria-hidden />
+          Rival más difícil:
+          <span className="font-semibold text-foreground">{summary.toughest_opponent_tag}</span>
           {summary.toughest_opponent_rank && (
-            <span className="text-foreground-subtle flex-shrink-0">
-              (#{summary.toughest_opponent_rank})
+            <span className="text-foreground-subtle">
+              (#{summary.toughest_opponent_rank} nacional)
             </span>
           )}
-        </div>
+        </p>
       )}
     </div>
   );
@@ -162,24 +157,17 @@ function RoundAccordionItem({
     }
   };
 
-  const resultBg = underAppeal
-    ? "bg-gradient-to-r from-amber-500/15 via-transparent to-transparent border-amber-500/30"
-    : round.won_match === true
-      ? "bg-gradient-to-r from-emerald-500/15 via-transparent to-transparent border-emerald-500/30"
-      : round.won_match === false
-        ? "bg-gradient-to-r from-red-500/15 via-transparent to-transparent border-red-500/30"
-        : "bg-white/[0.02] border-white/10";
-
   return (
-    <div className={`rounded-xl border ${resultBg} overflow-hidden`}>
+    <div>
       {/* Header — toggle */}
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between px-3 py-2.5 text-left"
+        aria-expanded={open}
+        className="flex w-full items-center justify-between py-2.5 text-left"
       >
         <div className="flex items-center gap-3 min-w-0 flex-1">
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/10 text-xs font-bold text-foreground">
+          <span className="w-6 shrink-0 font-mono-stat text-xs font-bold text-foreground-subtle">
             R{round.round_number}
           </span>
           <div className="min-w-0 flex-1">
@@ -223,19 +211,16 @@ function RoundAccordionItem({
         </div>
         <div className="flex shrink-0 items-center gap-2 ml-2">
           {underAppeal ? (
-            <span className="rounded bg-amber-500/20 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-amber-400">
-              En revisión
-            </span>
+            <span className="text-xs font-semibold text-warning">En revisión</span>
           ) : (
             round.won_match !== null && (
               <span
-                className={`rounded px-2 py-0.5 text-xs font-bold uppercase tracking-wide ${
-                  round.won_match
-                    ? "bg-emerald-500/20 text-emerald-400"
-                    : "bg-red-500/20 text-red-400"
+                className={`w-4 text-center font-mono-stat text-sm font-bold ${
+                  round.won_match ? "text-success" : "text-danger"
                 }`}
+                aria-label={round.won_match ? "Victoria" : "Derrota"}
               >
-                {round.won_match ? "Victoria" : "Derrota"}
+                {round.won_match ? "V" : "D"}
               </span>
             )
           )}
@@ -253,11 +238,11 @@ function RoundAccordionItem({
         !underAppeal &&
         !isConfirmed &&
         canAppeal && (
-          <div className="px-3 pb-2.5">
+          <div className="pb-2.5">
             <button
               type="button"
               onClick={() => setShowAppealForm(true)}
-              className="flex items-center gap-1 text-xs text-amber-400 hover:underline"
+              className="flex items-center gap-1 text-xs text-warning hover:underline"
             >
               <Scale size={12} />
               ¿No estás de acuerdo con el resultado? Apela aquí
@@ -267,7 +252,7 @@ function RoundAccordionItem({
 
       {/* Contenido expandido */}
       {open && (
-        <div className="animate-in fade-in-0 slide-in-from-top-1 duration-200 border-t border-white/10 px-3 pb-3 pt-3">
+        <div className="animate-in fade-in-0 slide-in-from-top-1 duration-200 pb-3">
           {!round.is_bye ? (
             <div className="flex items-center justify-center gap-4">
               <div className="flex flex-col items-center gap-1.5">
@@ -275,10 +260,10 @@ function RoundAccordionItem({
                   <img
                     src={round.player_leader.card_image}
                     alt={round.player_leader.card_name}
-                    className="h-28 w-auto rounded-md border border-white/10"
+                    className="h-28 w-auto rounded-md border border-border"
                   />
                 ) : (
-                  <div className="flex h-28 w-20 items-center justify-center rounded-md border border-white/10 bg-white/5">
+                  <div className="flex h-28 w-20 items-center justify-center rounded-md border border-border bg-secondary">
                     <ShieldQuestion size={20} className="text-foreground-subtle" />
                   </div>
                 )}
@@ -292,10 +277,10 @@ function RoundAccordionItem({
                   <img
                     src={round.opponent_leader.card_image}
                     alt={round.opponent_leader.card_name}
-                    className="h-28 w-auto rounded-md border border-white/10"
+                    className="h-28 w-auto rounded-md border border-border"
                   />
                 ) : (
-                  <div className="flex h-28 w-20 items-center justify-center rounded-md border border-white/10 bg-white/5">
+                  <div className="flex h-28 w-20 items-center justify-center rounded-md border border-border bg-secondary">
                     <ShieldQuestion size={20} className="text-foreground-subtle" />
                   </div>
                 )}
@@ -310,14 +295,14 @@ function RoundAccordionItem({
             </p>
           )}
           {!round.is_bye && (
-            <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-foreground-secondary">
-              <div className="rounded-md border border-white/10 bg-white/5 px-2.5 py-1.5">
+            <p className="mt-3 flex gap-4 text-xs text-foreground-secondary">
+              <span>
                 Dado:{" "}
                 <span className="text-foreground">
                   {round.won_die_roll === null ? "—" : round.won_die_roll ? "Yo" : "Oponente"}
                 </span>
-              </div>
-              <div className="rounded-md border border-white/10 bg-white/5 px-2.5 py-1.5">
+              </span>
+              <span>
                 Turno:{" "}
                 <span className="text-foreground">
                   {round.turn_order === "first"
@@ -326,8 +311,8 @@ function RoundAccordionItem({
                       ? "Segundo"
                       : "—"}
                 </span>
-              </div>
-            </div>
+              </span>
+            </p>
           )}
           {round.notes && (
             <p className="mt-2 text-xs text-foreground-secondary italic">{round.notes}</p>
@@ -339,18 +324,17 @@ function RoundAccordionItem({
                 type="button"
                 onClick={handleConfirm}
                 disabled={confirming}
-                className="group relative inline-flex w-full items-center justify-center gap-2 overflow-hidden rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-400 transition-all duration-300 hover:border-emerald-500 hover:bg-emerald-500 hover:text-foreground disabled:opacity-50"
+                className={`${BTN_OUTLINE} w-full`}
               >
-                <span className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/10 to-transparent transition-transform duration-500 group-hover:translate-x-full" />
-                <CheckCircle2 size={13} className="flex-shrink-0" />
-                {confirming ? "Confirmando…" : "Aceptar Resultados"}
+                <CheckCircle2 size={14} className="flex-shrink-0 text-success" aria-hidden />
+                {confirming ? "Confirmando…" : "Aceptar resultados"}
               </button>
               {/* Apelar */}
               {canAppeal && (
                 <button
                   type="button"
                   onClick={() => setShowAppealForm(true)}
-                  className="flex items-center justify-center gap-1 text-xs text-amber-400 hover:underline"
+                  className="flex items-center justify-center gap-1 text-xs text-warning hover:underline"
                 >
                   <Scale size={12} />
                   ¿No estás de acuerdo? Apela aquí
@@ -396,6 +380,7 @@ export function RoundsAccordionReadOnly({
 }) {
   const queryClient = useQueryClient();
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [rounds, setRounds] = useState<RoundWithLeaders[]>([]);
   const [opponentMap, setOpponentMap] = useState<Record<string, string>>({});
   const [summary, setSummary] = useState<{
@@ -418,6 +403,7 @@ export function RoundsAccordionReadOnly({
   // Sin argumento aprovecha la consulta lanzada al abrir el modal; tras un cambio pide datos frescos.
   const reload = (fresh = false) => {
     setLoading(true);
+    setFailed(false);
     queryClient
       .fetchQuery({ ...tournamentRoundsQuery(tournamentId), staleTime: fresh ? 0 : 30_000 })
       .then((res: any) => {
@@ -429,7 +415,7 @@ export function RoundsAccordionReadOnly({
         for (const o of res.opponents ?? []) map[o.id] = o.geek_tag;
         setOpponentMap(map);
       })
-      .catch(() => setRounds([]))
+      .catch(() => setFailed(true))
       .finally(() => setLoading(false));
   };
 
@@ -440,6 +426,14 @@ export function RoundsAccordionReadOnly({
 
   if (loading) {
     return <PerformanceTrackerSkeleton />;
+  }
+
+  if (failed) {
+    return (
+      <div className="py-6">
+        <InlineError onRetry={() => reload(true)}>No pudimos cargar tus rondas.</InlineError>
+      </div>
+    );
   }
 
   if (rounds.length === 0) {
@@ -454,7 +448,7 @@ export function RoundsAccordionReadOnly({
             onClick={onAddTracker}
             className="inline-flex items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-4 py-2 text-xs font-semibold text-primary transition hover:border-primary hover:bg-primary hover:text-primary-foreground"
           >
-            <Plus size={14} /> Agregar Tracker
+            <Plus size={14} /> Agregar tracker
           </button>
         )}
       </div>
@@ -471,7 +465,7 @@ export function RoundsAccordionReadOnly({
               type="button"
               onClick={onAddTracker}
               title="Editar rondas de este torneo"
-              className="absolute right-3 top-3 flex items-center gap-1 rounded-md border border-white/10 bg-black/40 px-2 py-1 text-xs font-semibold text-foreground-secondary transition hover:border-primary/40 hover:text-primary"
+              className="absolute right-0 top-0 flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-xs font-semibold text-foreground-secondary transition hover:border-primary/40 hover:text-primary"
             >
               <Pencil size={11} /> Editar
               {editWindow.daysLeft !== null && (
@@ -484,7 +478,7 @@ export function RoundsAccordionReadOnly({
           )}
         </div>
       )}
-      <div className="space-y-2">
+      <div className="divide-y divide-border">
         {rounds.map((r) => (
           <RoundAccordionItem
             key={r.id ?? `r-${r.round_number}`}
