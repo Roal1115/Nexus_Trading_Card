@@ -34,6 +34,9 @@ import {
 
 export const Route = createFileRoute("/organizer/calendar")({
   head: () => ({ meta: [{ title: "Calendario — Nexus" }] }),
+  // ?week=YYYY-MM-DD (lunes): abre esa semana, p. ej. desde un torneo atrasado en Inicio.
+  validateSearch: (s: Record<string, unknown>): { week?: string } =>
+    typeof s.week === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.week) ? { week: s.week } : {},
   component: OrganizerCalendarPage,
 });
 
@@ -101,7 +104,7 @@ function OrganizerCalendarPage() {
   const upsertOverrideFn = useServerFn(upsertLeagueScheduleOverride);
   const deleteOverrideFn = useServerFn(deleteLeagueScheduleOverride);
   // "" = semana actual; el servidor decide cuál es y responde con su week_start.
-  const [weekStart, setWeekStart] = useState<string>("");
+  const [weekStart, setWeekStart] = useState<string>(Route.useSearch().week ?? "");
   const [gameFilter, setGameFilter] = useState<string>("all");
 
   const [editingEntry, setEditingEntry] = useState<CalEntry | null>(null);

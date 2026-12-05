@@ -18,6 +18,9 @@ export type DeckIdentifier = {
   card_set_id: string | null;
 };
 
+/** Un solo formato de récord en dashboard y modal: "3V–1D". */
+export const fmtRecord = (w: number, l: number) => `${w}V–${l}D`;
+
 export function cleanLeaderName(name: string): string {
   return name.replace(/\s*-\s*[A-Z]{1,4}\d{1,3}-\d{1,3}\s*$/g, "").trim();
 }

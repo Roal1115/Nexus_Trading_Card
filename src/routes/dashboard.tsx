@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { NewPlayerSteps } from "@/components/player/NewPlayerSteps";
 import {
   ArrowDown,
+  Award,
   ArrowUp,
   BarChart3,
   Check,
@@ -14,6 +15,7 @@ import {
   Globe,
   HelpCircle,
   Layers,
+  ListChecks,
   Lock,
   Share2,
   ShieldQuestion,
@@ -47,6 +49,9 @@ function fmtDate(d: string | null | undefined): string {
   });
 }
 /** 12 -> "+12", 12.5 -> "+12.5" (antes "+12.00"). */
+// Enlace estirado (DESIGN.md): el botón cubre la fila; los demás controles van encima con z-10.
+const STRETCHED =
+  "after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-primary";
 const fmtPts = (n: unknown) => `+${Number(Number(n ?? 0).toFixed(2))}`;
 
 const POINTS_HELP = `¿Cómo se calculan tus puntos?
@@ -61,6 +66,7 @@ Ranking Nacional: Suma acumulada durante la temporada completa.`;
 
 import { toast } from "sonner";
 import { PillSelect } from "@/components/ui/pill-select";
+import { BTN_OUTLINE, InlineError } from "@/components/stores/store-ui";
 import { filterRecentEvents, type RecentFilters } from "@/lib/recent-events-filter";
 import { useNexusRole } from "@/hooks/use-nexus-role";
 import { dismissOnboarding, toggleProfilePrivacy } from "@/lib/nexus-player.functions";
@@ -75,7 +81,9 @@ import { getActiveSponsor, registerAdView } from "@/lib/nexus-ads.functions";
 import { AdVertical } from "@/components/ads/AdVertical";
 import { PerformanceTrackerModal } from "@/components/tournament-tracker/PerformanceTrackerModal";
 import { RoundsAccordionReadOnly } from "@/components/tournament-tracker/RoundsAccordionReadOnly";
-import { motion, AnimatePresence } from "framer-motion";
+import { fmtRecord } from "@/components/tournament-tracker/round-ui";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { useCountUp } from "@/components/ranking/RankingBand";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import {
   PerformanceTrackerSkeleton,
@@ -83,6 +91,13 @@ import {
   SkeletonLine,
   SkeletonBlock,
 } from "@/components/ui/skeleton-loader";
+
+type RecentSearch = {
+  tcg?: string;
+  store?: string;
+  range?: "month" | "season";
+  result?: "top4" | "positive";
+};
 
 export const Route = createFileRoute("/dashboard")({
   // NO se espera esta promesa a propósito: getMyDashboard es una query
@@ -99,6 +114,14 @@ export const Route = createFileRoute("/dashboard")({
     return undefined;
   },
   head: () => ({ meta: [{ title: "Inicio — Nexus" }] }),
+  // Filtros de "Torneos recientes" en la URL: sobreviven a recargar y se pueden compartir.
+  // Los valores por defecto no se escriben, así /dashboard queda limpio.
+  validateSearch: (s: Record<string, unknown>): RecentSearch => ({
+    tcg: typeof s.tcg === "string" ? s.tcg : undefined,
+    store: typeof s.store === "string" ? s.store : undefined,
+    range: s.range === "month" || s.range === "season" ? s.range : undefined,
+    result: s.result === "top4" || s.result === "positive" ? s.result : undefined,
+  }),
   component: DashboardPage,
 });
 
@@ -112,16 +135,30 @@ function DashboardPage() {
   const [selectedTcg, setSelectedTcg] = useState<string | null>(null);
   const [sponsor, setSponsor] = useState<any>(null);
   const [page, setPage] = useState(1);
-  const [filters, setFilters] = useState<RecentFilters>({
-    tcg: null,
-    store: null,
-    range: "all",
-    result: "all",
-  });
+  const search = Route.useSearch();
+  const filters: RecentFilters = {
+    tcg: search.tcg ?? null,
+    store: search.store ?? null,
+    range: search.range ?? "all",
+    result: search.result ?? "all",
+  };
+  const hasFilters = !!(search.tcg || search.store || search.range || search.result);
   const setFilter = (patch: Partial<RecentFilters>) => {
-    setFilters((f) => ({ ...f, ...patch }));
+    const f = { ...filters, ...patch };
+    void navigate({
+      to: "/dashboard",
+      search: {
+        tcg: f.tcg ?? undefined,
+        store: f.store ?? undefined,
+        range: f.range === "all" ? undefined : f.range,
+        result: f.result === "all" ? undefined : f.result,
+      },
+      replace: true,
+      resetScroll: false,
+    });
     setPage(1);
   };
+  const clearFilters = () => setFilter({ tcg: null, store: null, range: "all", result: "all" });
   const PAGE_SIZE = 10;
   const [selectedTournamentId, setSelectedTournamentId] = useState<string | null>(null);
   const [trackerTournament, setTrackerTournament] = useState<{
@@ -173,6 +210,8 @@ function DashboardPage() {
   });
   const data = dashboardQuery.data ?? null;
   const loading = !!gaPlayer && dashboardQuery.isPending;
+  // Un fallo de red no es "sin torneos": a un veterano no se le dice que nunca jugó.
+  const loadFailed = !!gaPlayer && dashboardQuery.isError && !data;
 
   const achievementsQuery = useQuery({
     ...playerAchievementsQuery(gaPlayer?.geek_tag ?? ""),
@@ -187,13 +226,16 @@ function DashboardPage() {
     }
   }, [data]);
 
-  const handleTogglePrivacy = async () => {
-    const next = !isPublic;
+  const setPrivacy = async (next: boolean) => {
     setIsPublic(next);
     try {
       await togglePrivacyFn({ data: { is_public: next } });
       updatePlayer({ is_profile_public: next });
-      toast.success(next ? "Perfil ahora es público" : "Perfil ahora es privado");
+      // Un toque cambia quién ve tu perfil: el aviso deja deshacerlo.
+      toast.success(next ? "Perfil ahora es público" : "Perfil ahora es privado", {
+        action: { label: "Deshacer", onClick: () => void setPrivacy(!next) },
+        duration: 8000,
+      });
     } catch {
       setIsPublic(!next);
       toast.error("Error al cambiar la privacidad");
@@ -224,7 +266,10 @@ function DashboardPage() {
   const tournamentDetail = tournamentDetailQ.data ?? null;
   const loadingDetail = !!selectedTournamentId && tournamentDetailQ.isPending;
 
-  const openTournament = (tournament_id: string) => {
+  // El modal se abre por estado, sin Dialog.Trigger: Radix no sabe a dónde devolver el foco.
+  const modalOpener = React.useRef<HTMLElement | null>(null);
+  const openTournament = (tournament_id: string, opener?: HTMLElement) => {
+    modalOpener.current = opener ?? (document.activeElement as HTMLElement | null);
     setEditingTrackerInModal(false);
     setSelectedTournamentId(tournament_id);
     void queryClient.prefetchQuery(tournamentRoundsQuery(tournament_id));
@@ -244,9 +289,13 @@ function DashboardPage() {
   // Sin esto, recargar con sesión mostraba "Debes iniciar sesión" antes de resolverla.
   if (!gaPlayer && authLoading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
-        <SkeletonBlock className="h-64 w-full rounded-2xl" />
-      </main>
+      <div className="mx-auto grid max-w-[1600px] grid-cols-1 gap-6 px-4 sm:px-6 xl:grid-cols-[160px_minmax(0,1fr)_160px]">
+        <div className="hidden xl:block" />
+        <main className="min-w-0" aria-busy="true">
+          <SkeletonBlock className="mt-6 h-[300px] w-full rounded-2xl" />
+          <SkeletonBlock className="mt-8 h-48 w-full rounded-xl" />
+        </main>
+      </div>
     );
   }
 
@@ -267,6 +316,8 @@ function DashboardPage() {
   const tag = gaPlayer.geek_tag;
 
   const tcgStats = data?.tcgStats ?? [];
+  const multiTcg = tcgStats.length > 1;
+  const tableCols = multiTcg ? 7 : 6;
 
   const top3DecksByGame = (data as any)?.top3DecksByGame ?? {};
   const globalRecord = (data as any)?.globalRecord ?? { wins: 0, losses: 0, total: 0 };
@@ -303,9 +354,11 @@ function DashboardPage() {
       <main className="min-w-0 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-20">
         {/* Hero — cuenta la historia del rango: dónde estás, qué cambió desde tu
             último torneo y cuánto falta para el siguiente lugar. */}
-        <section className="mt-6 mb-8 overflow-hidden rounded-2xl border border-border bg-card">
-          <div className="flex flex-col flex-wrap items-start gap-8 p-6 sm:flex-row sm:items-end sm:justify-between sm:p-10">
-            <div className="w-full min-w-0 sm:w-auto">
+        {/* @container: con el sidebar, a ~1024px la columna mide ~720px; el rango
+            pasaba abajo pero seguía alineado a la derecha y "flotaba". */}
+        <section className="@container mt-6 mb-8 overflow-hidden rounded-2xl border border-border bg-card">
+          <div className="flex flex-col items-start gap-8 p-6 sm:p-10 @3xl:flex-row @3xl:items-end @3xl:justify-between">
+            <div className="w-full min-w-0 @3xl:w-auto">
               <h1 className="text-4xl font-bold text-foreground [overflow-wrap:anywhere] sm:text-6xl">
                 {tag}
               </h1>
@@ -319,7 +372,7 @@ function DashboardPage() {
                   Ver perfil público
                 </Link>
                 <button
-                  onClick={handleTogglePrivacy}
+                  onClick={() => setPrivacy(!isPublic)}
                   aria-label={
                     isPublic
                       ? "Perfil público. Cambiar a privado"
@@ -335,7 +388,7 @@ function DashboardPage() {
             </div>
 
             {loading ? (
-              <div className="flex flex-col items-start gap-4 sm:items-end">
+              <div className="flex flex-col items-start gap-4 @3xl:items-end">
                 <div className="h-[118px] w-[200px] animate-pulse rounded-md bg-white/[0.06]" />
                 <div className="flex flex-wrap gap-x-5 gap-y-2">
                   {Array.from({ length: 4 }).map((_, i) => (
@@ -346,6 +399,10 @@ function DashboardPage() {
                   ))}
                 </div>
               </div>
+            ) : loadFailed ? (
+              <InlineError onRetry={() => dashboardQuery.refetch()}>
+                No pudimos cargar tu historial.
+              </InlineError>
             ) : !hasHistory ? (
               !showSteps && (
                 // Saltó los pasos sin torneos: queda un solo CTA en vez de 4 cards con "—".
@@ -362,18 +419,22 @@ function DashboardPage() {
                 </div>
               )
             ) : (
-              <div className="flex flex-col items-start gap-5 sm:items-end">
+              <div className="flex flex-col items-start gap-5 @3xl:items-end">
                 <RankStory tcg={activeTcg} semesterLabel={semesterLabel} />
 
                 {/* Secundarios: una fila de datos. "Torneos" ya vive en el encabezado
                     de Torneos recientes, así que no se repite aquí. */}
-                <dl className="flex flex-wrap gap-x-5 gap-y-2 text-sm sm:justify-end">
+                <dl className="flex flex-wrap gap-x-5 gap-y-2 text-sm @3xl:justify-end">
                   <div>
                     <dt className="text-xs text-foreground-subtle">Mensual</dt>
                     <dd className="font-mono-stat font-semibold text-foreground">
-                      {activeTcg?.monthly_rank_position > 0
-                        ? `#${activeTcg.monthly_rank_position}`
-                        : "—"}
+                      {activeTcg?.monthly_rank_position > 0 ? (
+                        `#${activeTcg.monthly_rank_position}`
+                      ) : (
+                        <span className="font-sans font-normal text-foreground-secondary">
+                          Sin torneos este mes
+                        </span>
+                      )}
                     </dd>
                   </div>
                   {/* Con un solo TCG, "Mis Rankings" de abajo sería un duplicado del
@@ -423,7 +484,7 @@ function DashboardPage() {
                             onClick={() => setStatsTcg(gid)}
                             className={`rounded px-2.5 py-1 text-xs font-semibold transition-colors ${
                               activeStatsTcg === gid
-                                ? "bg-primary/15 text-primary"
+                                ? "bg-secondary text-foreground"
                                 : "text-foreground-subtle hover:text-foreground-secondary"
                             }`}
                           >
@@ -507,6 +568,7 @@ function DashboardPage() {
             mitad del alto vertical antes de llegar a Torneos Recientes. */}
         {(!showSteps ||
           achievementsLoading ||
+          achievementsQuery.isError ||
           (achievements && achievements.unlocked_count > 0)) && (
           <section className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {achievementsLoading ? (
@@ -517,6 +579,12 @@ function DashboardPage() {
                   <div className="h-3 w-24 animate-pulse rounded bg-white/[0.06]" />
                 </div>
               </div>
+            ) : achievementsQuery.isError ? (
+              <div className="flex items-center rounded-xl border border-border bg-card p-4">
+                <InlineError onRetry={() => achievementsQuery.refetch()}>
+                  No pudimos cargar tus logros.
+                </InlineError>
+              </div>
             ) : (
               achievements &&
               achievements.unlocked_count > 0 && (
@@ -526,11 +594,8 @@ function DashboardPage() {
                   className="group flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:bg-secondary"
                 >
                   <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full border border-border font-mono-stat text-xs font-bold text-foreground">
-                      {achievements.total_count > 0
-                        ? Math.round((achievements.unlocked_count / achievements.total_count) * 100)
-                        : 0}
-                      %
+                    <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full border border-border text-foreground-secondary">
+                      <Award size={18} aria-hidden />
                     </div>
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-foreground">
@@ -541,7 +606,7 @@ function DashboardPage() {
                         </span>
                       </p>
                       <p className="truncate text-xs text-foreground-subtle">
-                        {achievements.total_lp} Legacy Points
+                        {achievements.total_lp} Legacy Points por logros
                       </p>
                     </div>
                   </div>
@@ -564,9 +629,7 @@ function DashboardPage() {
                   </div>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-foreground">Mis Partidas</p>
-                    <p className="truncate text-xs text-foreground-subtle">
-                      Registra tus partidas en torneos y prácticas
-                    </p>
+                    <p className="truncate text-xs text-foreground-subtle">Torneos y prácticas</p>
                   </div>
                 </div>
                 <ChevronRight
@@ -678,7 +741,7 @@ function DashboardPage() {
 
         {/* Recent */}
         <section
-          className={`mt-6 overflow-hidden rounded-xl border border-border bg-card ${hideEmptySections ? "hidden" : ""}`}
+          className={`mt-6 overflow-hidden rounded-xl border border-border bg-card ${hideEmptySections || loadFailed ? "hidden" : ""}`}
         >
           <header className="flex items-baseline justify-between gap-3 border-b border-border px-5 py-4">
             <h2 className="text-lg font-semibold text-foreground">Torneos recientes</h2>
@@ -750,6 +813,15 @@ function DashboardPage() {
                   { value: "positive", label: "Récord positivo" },
                 ]}
               />
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="inline-flex min-h-11 items-center px-2 text-xs font-medium text-foreground-secondary hover:text-foreground hover:underline sm:min-h-9"
+                >
+                  Limpiar filtros
+                </button>
+              )}
             </div>
           )}
           <div className="overflow-x-auto hidden sm:block">
@@ -758,8 +830,10 @@ function DashboardPage() {
                 <tr>
                   <th className="px-4 py-2 text-left">Fecha</th>
                   <th className="px-4 py-2 text-left">Tienda</th>
-                  <th className="px-4 py-2 text-left">TCG</th>
-                  <th className="px-4 py-2 text-center whitespace-nowrap">V / D</th>
+                  {/* Con un solo juego, repetir su nombre en cada fila solo le quita
+                      espacio a la tienda. */}
+                  {multiTcg && <th className="px-4 py-2 text-left">TCG</th>}
+                  <th className="px-4 py-2 text-center whitespace-nowrap">Récord</th>
                   <th className="px-4 py-2 text-right">Posición</th>
                   <th className="px-4 py-2 text-right">Puntos</th>
                   <th className="px-4 py-2 w-8"></th>
@@ -774,14 +848,27 @@ function DashboardPage() {
                   </>
                 ) : events.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-12 text-center text-foreground-subtle">
+                    <td
+                      colSpan={tableCols}
+                      className="px-4 py-12 text-center text-foreground-subtle"
+                    >
                       Aún no has participado en ningún torneo.
                     </td>
                   </tr>
                 ) : filteredEvents.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-12 text-center text-foreground-subtle">
-                      Sin torneos con estos filtros
+                    <td
+                      colSpan={tableCols}
+                      className="px-4 py-12 text-center text-foreground-subtle"
+                    >
+                      Sin torneos con estos filtros.
+                      <button
+                        type="button"
+                        onClick={clearFilters}
+                        className="ml-2 inline-flex min-h-11 items-center px-2 text-primary hover:underline sm:min-h-9"
+                      >
+                        Limpiar filtros
+                      </button>
                     </td>
                   </tr>
                 ) : (
@@ -789,17 +876,7 @@ function DashboardPage() {
                     {paginatedEvents.map((t) => (
                       <tr
                         key={t.id}
-                        onClick={() => openTournament(t.id)}
-                        onKeyDown={(e) => {
-                          if (e.target !== e.currentTarget) return;
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            openTournament(t.id);
-                          }
-                        }}
-                        tabIndex={0}
-                        aria-label={`Ver detalle del torneo en ${t.store}, ${fmtDate(t.date)}`}
-                        className="border-b border-border/60 hover:bg-white/[0.03] cursor-pointer transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                        className="relative border-b border-border/60 transition-colors hover:bg-white/[0.03]"
                       >
                         <td className="whitespace-nowrap px-4 py-3 font-mono-stat text-xs text-foreground-secondary">
                           {fmtDate(t.date)}
@@ -808,22 +885,30 @@ function DashboardPage() {
                             así un nombre largo no aprieta la fecha ni las demás columnas. */}
                         <td className="w-full max-w-0 px-4 py-3 text-foreground">
                           <div className="flex min-w-0 items-center gap-2">
-                            <span className="truncate" title={`${t.store} · ${t.city}`}>
+                            <button
+                              type="button"
+                              onClick={(e) => openTournament(t.id, e.currentTarget)}
+                              aria-label={`Ver detalle del torneo en ${t.store}, ${fmtDate(t.date)}`}
+                              className={`truncate text-left ${STRETCHED}`}
+                              title={`${t.store} · ${t.city}`}
+                            >
                               {t.store}{" "}
                               <span className="text-xs text-foreground-subtle">· {t.city}</span>
-                            </span>
+                            </button>
                             {t.tournament_status === "APPROVED" && (
-                              <span className="flex-shrink-0 rounded bg-yellow-500/15 px-1.5 py-0.5 text-xs font-medium text-yellow-300">
+                              <span className="flex-shrink-0 rounded bg-warning/15 px-1.5 py-0.5 text-xs font-medium text-warning">
                                 Pendiente de conteo oficial
                               </span>
                             )}
                           </div>
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-xs text-foreground-secondary">
-                          {t.tcg}
-                        </td>
+                        {multiTcg && (
+                          <td className="whitespace-nowrap px-4 py-3 text-xs text-foreground-secondary">
+                            {t.tcg}
+                          </td>
+                        )}
                         <td className="px-4 py-3 text-center font-mono-stat text-xs text-foreground-secondary whitespace-nowrap">
-                          {t.wins != null && t.losses != null ? `${t.wins} / ${t.losses}` : "—"}
+                          {t.wins != null && t.losses != null ? fmtRecord(t.wins, t.losses) : "—"}
                         </td>
                         <td className="px-4 py-3 text-right">
                           <div className="flex flex-col items-end leading-none">
@@ -848,12 +933,11 @@ function DashboardPage() {
                                 e.stopPropagation();
                                 setTrackerTournament({ id: t.id, game_id: t.game_id });
                               }}
-                              title="Mis Partidas"
-                              aria-label="Mis partidas de este torneo"
-                              className="inline-flex min-h-8 items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs font-semibold text-foreground-secondary transition-colors hover:bg-white/5 hover:text-foreground"
+                              aria-label={`Rondas del torneo en ${t.store}`}
+                              className="relative z-10 inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-semibold text-foreground-secondary transition-colors hover:bg-white/5 hover:text-foreground sm:min-h-9"
                             >
-                              <BarChart3 size={13} className="flex-shrink-0" />
-                              <span className="hidden sm:inline">Partidas</span>
+                              <ListChecks size={14} className="flex-shrink-0" aria-hidden />
+                              Rondas
                             </button>
                             <ChevronRight size={14} />
                           </div>
@@ -862,11 +946,8 @@ function DashboardPage() {
                     ))}
                     {hasMore && (
                       <tr>
-                        <td colSpan={7} className="px-4 py-4 text-center">
-                          <button
-                            onClick={() => setPage((p) => p + 1)}
-                            className="text-xs text-primary hover:underline"
-                          >
+                        <td colSpan={tableCols} className="px-4 py-4 text-center">
+                          <button onClick={() => setPage((p) => p + 1)} className={BTN_OUTLINE}>
                             Ver más torneos
                           </button>
                         </td>
@@ -899,33 +980,36 @@ function DashboardPage() {
               </div>
             ) : filteredEvents.length === 0 ? (
               <div className="px-4 py-12 text-center text-foreground-subtle">
-                Sin torneos con estos filtros
+                Sin torneos con estos filtros.
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="ml-2 inline-flex min-h-11 items-center px-2 text-primary hover:underline sm:min-h-9"
+                >
+                  Limpiar filtros
+                </button>
               </div>
             ) : (
               <div className="divide-y divide-border">
                 {paginatedEvents.map((t) => (
                   <div
                     key={t.id}
-                    onClick={() => openTournament(t.id)}
-                    onKeyDown={(e) => {
-                      if (e.target !== e.currentTarget) return;
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        openTournament(t.id);
-                      }
-                    }}
-                    tabIndex={0}
-                    aria-label={`Ver detalle del torneo en ${t.store}, ${fmtDate(t.date)}`}
-                    role="button"
-                    className="cursor-pointer px-4 py-3 transition-colors hover:bg-white/[0.03] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                    className="relative px-4 py-3 transition-colors hover:bg-white/[0.03]"
                   >
                     <div className="flex items-center justify-between">
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-foreground truncate">
-                          {t.store}
+                          <button
+                            type="button"
+                            onClick={(e) => openTournament(t.id, e.currentTarget)}
+                            aria-label={`Ver detalle del torneo en ${t.store}, ${fmtDate(t.date)}`}
+                            className={`text-left ${STRETCHED}`}
+                          >
+                            {t.store}
+                          </button>
                           {t.tournament_status === "APPROVED" && (
-                            <span className="ml-2 inline-block rounded bg-yellow-500/15 px-1.5 py-0.5 text-xs font-medium text-yellow-300 align-middle">
-                              Pendiente
+                            <span className="ml-2 inline-block rounded bg-warning/15 px-1.5 py-0.5 text-xs font-medium text-warning align-middle">
+                              Puntos pendientes
                             </span>
                           )}
                         </p>
@@ -937,7 +1021,7 @@ function DashboardPage() {
                             <>
                               <span>·</span>
                               <span className="whitespace-nowrap">
-                                {t.wins}V/{t.losses}D
+                                {fmtRecord(t.wins, t.losses)}
                               </span>
                             </>
                           )}
@@ -950,12 +1034,11 @@ function DashboardPage() {
                               e.stopPropagation();
                               setTrackerTournament({ id: t.id, game_id: t.game_id });
                             }}
-                            title="Mis Partidas"
-                            aria-label="Mis partidas de este torneo"
-                            className="inline-flex min-h-8 items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs font-semibold text-foreground-secondary transition-colors hover:bg-white/5 hover:text-foreground"
+                            aria-label={`Rondas del torneo en ${t.store}`}
+                            className="relative z-10 inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-semibold text-foreground-secondary transition-colors hover:bg-white/5 hover:text-foreground sm:min-h-9"
                           >
-                            <BarChart3 size={13} className="flex-shrink-0" />
-                            <span className="hidden sm:inline">Partidas</span>
+                            <ListChecks size={14} className="flex-shrink-0" aria-hidden />
+                            Rondas
                           </button>
                           <div className="flex flex-col items-end leading-none">
                             <span
@@ -980,7 +1063,7 @@ function DashboardPage() {
                   <div className="px-4 py-4 text-center">
                     <button
                       onClick={() => setPage((p) => p + 1)}
-                      className="text-xs text-primary hover:underline"
+                      className={`${BTN_OUTLINE} w-full`}
                     >
                       Ver más torneos
                     </button>
@@ -1011,6 +1094,10 @@ function DashboardPage() {
                       asChild
                       forceMount
                       onClick={(e) => e.stopPropagation()}
+                      onCloseAutoFocus={(e) => {
+                        e.preventDefault();
+                        modalOpener.current?.focus();
+                      }}
                       aria-describedby={undefined}
                     >
                       <motion.div
@@ -1030,10 +1117,19 @@ function DashboardPage() {
                                   : (tournamentDetail?.game?.name ?? "—")}
                               </h2>
                             </DialogPrimitive.Title>
+                            {selectedTournamentId && (
+                              <Link
+                                to="/tournaments/$id"
+                                params={{ id: selectedTournamentId }}
+                                className="mt-1 inline-block text-sm text-primary hover:underline"
+                              >
+                                Ver página del torneo
+                              </Link>
+                            )}
                           </div>
                           <button
                             onClick={closeModal}
-                            className="rounded-md p-1.5 text-foreground-secondary hover:bg-white/10 hover:text-foreground"
+                            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-foreground-secondary hover:bg-white/10 hover:text-foreground sm:h-9 sm:w-9"
                             aria-label="Cerrar"
                           >
                             <X size={18} />
@@ -1144,9 +1240,17 @@ function DashboardPage() {
                                           <th className="px-3 py-2 text-left">#</th>
                                           <th className="px-3 py-2 text-left">Nexus Tag</th>
                                           <th className="px-3 py-2 text-center whitespace-nowrap">
-                                            V / D
+                                            Récord
                                           </th>
-                                          <th className="px-3 py-2 text-right">OMW%</th>
+                                          <th className="px-3 py-2 text-right">
+                                            <span className="inline-flex items-center justify-end gap-1">
+                                              OMW%
+                                              <TooltipInfo
+                                                label="Qué es OMW%"
+                                                text="Promedio de victorias de los rivales que enfrentaste. Desempata a quienes tienen el mismo récord."
+                                              />
+                                            </span>
+                                          </th>
                                           <th className="px-3 py-2 text-right">Puntos</th>
                                         </tr>
                                       </thead>
@@ -1177,7 +1281,7 @@ function DashboardPage() {
                                                     : "text-foreground"
                                                 }`}
                                               >
-                                                {String(r.rank).padStart(2, "0")}
+                                                #{r.rank}
                                               </span>
                                             </td>
                                             <td className="px-3 py-2 text-foreground">
@@ -1197,7 +1301,7 @@ function DashboardPage() {
 
                                             <td className="px-3 py-2 text-center font-mono-stat text-xs text-foreground-secondary whitespace-nowrap">
                                               {r.wins != null && r.losses != null
-                                                ? `${r.wins} / ${r.losses}`
+                                                ? fmtRecord(r.wins, r.losses)
                                                 : "—"}
                                             </td>
                                             <td className="px-3 py-2 text-right font-mono-stat text-xs text-foreground-secondary">
@@ -1206,7 +1310,7 @@ function DashboardPage() {
                                                 : "—"}
                                             </td>
                                             <td className="px-3 py-2 text-right font-mono-stat font-semibold text-foreground">
-                                              {r.points_earned}
+                                              {fmtPts(r.points_earned)}
                                             </td>
                                           </tr>
                                         ))}
@@ -1218,7 +1322,7 @@ function DashboardPage() {
                               <div className="min-w-0 self-start border-t border-border pt-6 lg:col-span-1 lg:border-t-0 lg:border-l lg:pl-6 lg:pt-0">
                                 <div className="mb-4 flex items-center justify-between">
                                   <h3 className="text-sm font-semibold text-foreground">
-                                    Mis Partidas
+                                    Mis rondas
                                   </h3>
                                   {editingTrackerInModal && (
                                     <button
@@ -1248,9 +1352,10 @@ function DashboardPage() {
                               </div>
                             </div>
                           ) : (
-                            <div className="py-16 text-center text-sm text-foreground-subtle">
-                              No se pudo cargar el torneo. Cierra esta ventana y vuelve a abrirlo;
-                              si sigue fallando, revisa tu conexión.
+                            <div className="flex justify-center py-16">
+                              <InlineError onRetry={() => tournamentDetailQ.refetch()}>
+                                No pudimos cargar el torneo.
+                              </InlineError>
                             </div>
                           )}
                         </div>
@@ -1291,7 +1396,13 @@ function DashboardPage() {
   );
 }
 
-function TooltipInfo({ text }: { text: string }) {
+function TooltipInfo({
+  text,
+  label = "Cómo se calculan los puntos",
+}: {
+  text: string;
+  label?: string;
+}) {
   const [show, setShow] = useState(false);
   const [pos, setPos] = useState({ top: 0, left: 0, width: 0 });
   const btnRef = React.useRef<HTMLButtonElement>(null);
@@ -1330,7 +1441,7 @@ function TooltipInfo({ text }: { text: string }) {
         onFocus={open}
         onBlur={() => setShow(false)}
         onClick={open}
-        aria-label="Cómo se calculan los puntos"
+        aria-label={label}
         aria-expanded={show}
         aria-describedby={show ? id : undefined}
       >
@@ -1453,6 +1564,12 @@ function RankStory({ tcg, semesterLabel }: { tcg: any; semesterLabel: string }) 
       })
     : null;
   const toNext: number | null = tcg?.points_to_next ?? null;
+  // Momento focal: el #N sale de tu lugar anterior y cuenta hasta el actual, y
+  // luego aparece qué cambió. Sin cambio o con movimiento reducido, va directo.
+  const counts = !useReducedMotion() && delta != null && delta !== 0;
+  const [target, setTarget] = useState(counts ? prev : rank);
+  useEffect(() => setTarget(rank), [rank]);
+  const shownRank = useCountUp(target, false, counts, 150);
 
   let change: React.ReactNode = null;
   if (rank > 0 && prev === 0) {
@@ -1466,7 +1583,9 @@ function RankStory({ tcg, semesterLabel }: { tcg: any; semesterLabel: string }) 
   } else if (delta != null && delta < 0) {
     change = (
       <span className="inline-flex items-center gap-1 font-semibold text-danger">
-        <ArrowDown size={14} aria-hidden /> Bajaste {-delta} {delta === -1 ? "lugar" : "lugares"}
+        {/* La bajada viene de puntos de otros, no de tu torneo: no se le culpa. */}
+        <ArrowDown size={14} aria-hidden /> Te{" "}
+        {delta === -1 ? "rebasó 1 jugador" : `rebasaron ${-delta} jugadores`}
       </span>
     );
   } else if (delta === 0) {
@@ -1475,20 +1594,33 @@ function RankStory({ tcg, semesterLabel }: { tcg: any; semesterLabel: string }) 
   const showNext = toNext != null && rank > 1;
 
   return (
-    <div className="sm:text-right">
-      <div className="flex items-center gap-1 text-sm text-foreground-secondary sm:justify-end">
+    <div className="@3xl:text-right">
+      <div className="flex items-center gap-1 text-sm text-foreground-secondary @3xl:justify-end">
         Ranking Nacional · {semesterLabel}
         <TooltipInfo text={POINTS_HELP} />
+        <Link
+          to="/circuito"
+          className="ml-1 text-xs text-foreground-subtle underline decoration-border underline-offset-4 hover:text-foreground"
+        >
+          Cómo funciona
+        </Link>
       </div>
       <div
         className={`mt-1 font-mono-stat text-7xl font-bold leading-none tracking-tight sm:text-8xl ${
           tier ? RANK_TIER_TEXT[tier] : "text-foreground"
         }`}
       >
-        {rank > 0 ? `#${rank}` : "—"}
+        <span aria-hidden>{rank > 0 ? `#${shownRank}` : "—"}</span>
+        <span className="sr-only">{rank > 0 ? `#${rank}` : "Sin lugar"}</span>
       </div>
       {(change || showNext) && (
-        <div className="mt-3 flex flex-col gap-1 text-sm sm:items-end">
+        <motion.div
+          initial={counts ? { opacity: 0 } : false}
+          // Aparece cuando el número aterriza, sea 1 lugar o 30.
+          animate={{ opacity: shownRank === rank ? 1 : 0 }}
+          transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+          className="mt-3 flex flex-col gap-1 text-sm @3xl:items-end"
+        >
           {change && (
             <p className="flex flex-wrap items-center gap-x-1.5">
               {change}
@@ -1509,7 +1641,7 @@ function RankStory({ tcg, semesterLabel }: { tcg: any; semesterLabel: string }) 
                 del #{rank - 1}
               </p>
             ))}
-        </div>
+        </motion.div>
       )}
     </div>
   );
@@ -1536,7 +1668,7 @@ function LastTournament({
   const hasRounds = rounds.length > 0;
 
   return (
-    <section className="mb-6 overflow-hidden rounded-xl border border-border bg-card">
+    <section className="@container mb-6 overflow-hidden rounded-xl border border-border bg-card">
       <header className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
         <div className="min-w-0">
           <h2 className="text-lg font-semibold text-foreground">Tu último torneo</h2>
@@ -1552,7 +1684,7 @@ function LastTournament({
             </span>
           </p>
           {event.tournament_status === "APPROVED" && (
-            <span className="mt-2 inline-block rounded bg-yellow-500/15 px-1.5 py-0.5 text-xs font-medium text-yellow-300">
+            <span className="mt-2 inline-block rounded bg-warning/15 px-1.5 py-0.5 text-xs font-medium text-warning">
               Pendiente de conteo oficial
             </span>
           )}
@@ -1570,9 +1702,7 @@ function LastTournament({
             {event.wins != null && event.losses != null && (
               <>
                 {" · "}
-                <span className="font-mono-stat">
-                  {event.wins}V–{event.losses}D
-                </span>
+                <span className="font-mono-stat">{fmtRecord(event.wins, event.losses)}</span>
               </>
             )}
           </div>
@@ -1609,7 +1739,7 @@ function LastTournament({
           </button>
         </div>
       ) : (
-        <ol className="flex flex-col divide-y divide-border sm:flex-row sm:divide-x sm:divide-y-0 sm:overflow-x-auto">
+        <ol className="flex flex-col divide-y divide-border @2xl:flex-row @2xl:divide-x @2xl:divide-y-0 @2xl:overflow-x-auto">
           {rounds.map((r) => {
             const leader = r.opponent_leader;
             const result = r.won_match === true ? "V" : r.won_match === false ? "D" : "—";
@@ -1622,9 +1752,9 @@ function LastTournament({
             return (
               <li
                 key={r.id}
-                className="flex min-w-0 items-center gap-3 px-5 py-3 sm:min-w-[9.5rem] sm:flex-1 sm:flex-col sm:items-start sm:gap-2"
+                className="flex min-w-0 items-center gap-3 px-5 py-3 @2xl:min-w-[9.5rem] @2xl:flex-1 @2xl:flex-col @2xl:items-start @2xl:gap-2"
               >
-                <div className="flex w-12 flex-shrink-0 items-baseline gap-2 sm:w-auto">
+                <div className="flex w-12 flex-shrink-0 items-baseline gap-2 @2xl:w-auto">
                   <span className="font-mono-stat text-xs text-foreground-subtle">
                     R{r.round_number}
                   </span>
@@ -1640,7 +1770,7 @@ function LastTournament({
                 {r.is_bye ? (
                   <p className="text-sm text-foreground-secondary">Bye</p>
                 ) : (
-                  <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex w-full min-w-0 items-center gap-2.5">
                     {leader?.card_image ? (
                       <img
                         src={leader.card_image}
@@ -1681,7 +1811,10 @@ function LastTournament({
                 {summary.toughest_opponent_tag}
               </span>
               {summary.toughest_opponent_rank != null && (
-                <span className="font-mono-stat"> (#{summary.toughest_opponent_rank})</span>
+                <span className="font-mono-stat">
+                  {" "}
+                  (#{summary.toughest_opponent_rank} nacional)
+                </span>
               )}
             </>
           ) : (

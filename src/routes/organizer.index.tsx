@@ -1,15 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useState } from "react";
-import {
-  AlertTriangle,
-  ArrowRight,
-  CheckCircle2,
-  Clock,
-  RefreshCw,
-  Scale,
-  XCircle,
-} from "lucide-react";
+import { AlertTriangle, ArrowRight, Clock, RefreshCw, Scale, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useNexusRole } from "@/hooks/use-nexus-role";
 import {
@@ -27,6 +19,7 @@ import {
   rowLink,
   type Section,
 } from "@/components/panel/dashboard-format";
+import { mondayOfWeek, toLocalDateStr } from "@/lib/utils";
 import { HomeInsights } from "@/components/organizer/HomeInsights";
 import { tournamentsByTab, weekUpcoming } from "@/components/organizer/organizer-home";
 
@@ -122,7 +115,7 @@ function OrganizerHome() {
   const storeName = tournaments.state === "ok" ? tournaments.data.storeName : null;
 
   return (
-    <div className="space-y-6">
+    <div className="@container mx-auto max-w-6xl space-y-6">
       {/* "Subir torneo" vive en el sidebar y en la BottomNav: aquí no se repite (Scarce Cyan). */}
       <header className="flex items-start justify-between gap-4">
         <div className="min-w-0">
@@ -145,8 +138,8 @@ function OrganizerHome() {
         </Button>
       </header>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="min-w-0 space-y-6 lg:col-span-2">
+      <div className="grid gap-6 @4xl:grid-cols-3">
+        <div className="min-w-0 space-y-6 @4xl:col-span-2">
           <AttentionSection
             tournaments={tournaments}
             week={week}
@@ -175,30 +168,48 @@ function AttentionSection({
   appeals: Section<number>;
   onRetry: () => void;
 }) {
-  if (tournaments.state !== "ok") {
+  // Hasta que las tres fuentes respondan no se puede afirmar nada: un "Todo al día" a medias
+  // haría que la tienda se fuera sin subir resultados atrasados.
+  if (tournaments.state === "loading" || week.state === "loading" || appeals.state === "loading") {
     return (
-      <Panel id="attention" title="Necesita atención" busy={tournaments.state === "loading"}>
-        {tournaments.state === "loading" ? (
-          <Loading />
-        ) : (
-          <LoadError message={tournaments.message} onRetry={onRetry} />
-        )}
+      <Panel id="attention" title="Necesita atención" busy>
+        <Loading />
+      </Panel>
+    );
+  }
+  if (tournaments.state === "error") {
+    return (
+      <Panel id="attention" title="Necesita atención">
+        <LoadError message={tournaments.message} onRetry={onRetry} />
       </Panel>
     );
   }
   const { rejected } = tournaments.data;
   const overdue = week.state === "ok" ? week.data.overdue : [];
   const pendingAppeals = appeals.state === "ok" ? appeals.data : 0;
+  // Una fuente que falló no es "nada pendiente": se dice qué no cargó.
+  const failed = [
+    week.state === "error" && "los resultados atrasados",
+    appeals.state === "error" && "las apelaciones",
+  ].filter((s): s is string => !!s);
   // Cada apelación cuenta: el badge debe coincidir con "N apelaciones" y con el sidebar.
   const total = rejected.length + overdue.length + pendingAppeals;
 
   return (
     <Panel id="attention" title="Necesita atención" count={total}>
+      {failed.length > 0 && (
+        <LoadError
+          message={failed.join(" y ")}
+          onRetry={onRetry}
+          className={total > 0 ? "border-b border-border px-5 py-4" : undefined}
+        />
+      )}
       {total === 0 ? (
-        <p className="flex items-center gap-2 px-5 py-6 text-sm text-foreground-secondary">
-          <CheckCircle2 size={16} className="text-success" aria-hidden /> Todo al día: no hay nada
-          que requiera tu acción.
-        </p>
+        failed.length === 0 && (
+          <p className="px-5 py-6 text-sm text-foreground-secondary">
+            Todo al día: no hay resultados atrasados, torneos rechazados ni apelaciones pendientes.
+          </p>
+        )
       ) : (
         // Por gravedad: resultados atrasados, rechazados y apelaciones.
         <ul className="divide-y divide-border">
@@ -215,10 +226,18 @@ function AttentionSection({
                     Sube los resultados: {e.game_name} · {fmtTournamentDate(e.date)}
                   </span>
                   <span className="block text-xs text-foreground-subtle">
-                    El torneo de las {e.start_time} ya se jugó y aún no tiene resultados.
+                    El torneo de las {e.start_time} aún no tiene resultados.
                   </span>
                 </span>
                 <span className={rowAction}>Subir</span>
+              </Link>
+              {/* Si no se jugó, se cancela en el calendario (ahí vive esa acción) y deja de contar. */}
+              <Link
+                to="/organizer/calendar"
+                search={{ week: toLocalDateStr(mondayOfWeek(new Date(`${e.date}T00:00:00`))) }}
+                className="-mt-2 mb-1 ml-12 inline-flex min-h-11 items-center rounded-md text-xs text-foreground-secondary underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:-mt-3 sm:min-h-8"
+              >
+                ¿No se jugó? Cancélalo en el calendario
               </Link>
             </li>
           ))}

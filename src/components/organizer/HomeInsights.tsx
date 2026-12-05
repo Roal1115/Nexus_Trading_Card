@@ -82,7 +82,7 @@ export function HomeInsights({
   );
 
   return (
-    <div className="grid gap-6 md:grid-cols-2">
+    <div className="grid gap-6 @2xl:grid-cols-2">
       <Panel id="player-status" title="Estado de jugadores" busy={busy} footer={footer}>
         {body("Aún no hay jugadores registrados.", (d) => (
           <ul className="divide-y divide-border">
