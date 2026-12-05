@@ -143,6 +143,8 @@ function LeaderboardPage() {
   const hidesOthersDecks = useHidesOthersDecks();
 
   const isStaff = role === "admin" || role === "tcg_manager" || role === "organizer";
+  // Quien llega sin cuenta necesita saber qué es esto antes de ver la tabla.
+  const showWelcome = !authLoading && !viewer;
 
   const [activeSponsor, setActiveSponsor] = useState<any>(null);
   const [allSponsors, setAllSponsors] = useState<any[]>([]);
@@ -353,8 +355,10 @@ function LeaderboardPage() {
       </aside>
       <main className="min-w-0 pb-20">
         <header className="mb-4 mt-4 sm:mb-5 sm:mt-8">
-          <h1 className="text-3xl font-bold leading-tight text-foreground sm:text-4xl">
-            Circuito Nacional
+          <h1 className="text-balance text-3xl font-bold leading-tight text-foreground sm:text-4xl">
+            {showWelcome
+              ? `El ranking oficial de ${activeTcg?.name ?? "TCG"} en México`
+              : "Circuito Nacional"}
           </h1>
           <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-foreground-secondary">
             <span>{[activeTcg?.name, periodLabel, scopeLabel].filter(Boolean).join(" · ")}</span>
@@ -366,6 +370,14 @@ function LeaderboardPage() {
               >
                 Tu región · Ver nacional
               </button>
+            )}
+            {showWelcome && (
+              <Link
+                to="/circuito"
+                className="font-medium text-foreground underline underline-offset-4 hover:text-foreground-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+              >
+                ¿Cómo funciona el ranking?
+              </Link>
             )}
           </p>
         </header>
