@@ -14,7 +14,7 @@ export const Route = createFileRoute("/faq")({
   validateSearch: (s: Record<string, unknown>): { q?: string } => ({
     q: typeof s.q === "string" && s.q ? s.q : undefined,
   }),
-  head: () => ({ meta: [{ title: "Preguntas frecuentes — TCG League" }] }),
+  head: () => ({ meta: [{ title: "Preguntas frecuentes — Nexus" }] }),
   component: FaqPage,
 });
 
@@ -31,11 +31,11 @@ const SECTIONS: FaqSection[] = [
       {
         q: "¿Cuándo empieza la temporada 2027?",
         a: [
-          "La temporada regular de TCG League arranca el domingo 3 de enero de 2027. Consulta el calendario de la plataforma para conocer la fecha y hora del primer torneo en tu tienda.",
+          "La temporada regular de Nexus arranca el domingo 3 de enero de 2027. Consulta el calendario de la plataforma para conocer la fecha y hora del primer torneo en tu tienda.",
         ],
       },
       {
-        q: "¿Cómo encuentro un torneo de TCG League?",
+        q: "¿Cómo encuentro un torneo de Nexus?",
         a: [
           "Abre el calendario de la plataforma y busca una tienda participante en tu ciudad. En la ficha del evento revisa fecha, hora, formato, sede, inscripción y si el torneo otorga puntos de liga.",
         ],
@@ -66,7 +66,7 @@ const SECTIONS: FaqSection[] = [
       {
         q: "¿Cuántos puntos recibe quien gana un torneo?",
         a: [
-          "El ganador de cada torneo válido de TCG League recibe 100 puntos. Es el máximo por torneo y se mantiene sin importar el número de participantes. Ganar un torneo de 8 jugadores o uno de 32 suma 100 puntos en ambos casos. A esto le llamamos puntuación normalizada.",
+          "El ganador de cada torneo válido de Nexus recibe 100 puntos. Es el máximo por torneo y se mantiene sin importar el número de participantes. Ganar un torneo de 8 jugadores o uno de 32 suma 100 puntos en ambos casos. A esto le llamamos puntuación normalizada.",
         ],
       },
       {
@@ -93,7 +93,7 @@ const SECTIONS: FaqSection[] = [
       {
         q: "¿Qué hago si tengo dudas sobre mis puntos?",
         a: [
-          "Habrá un correo de contacto de TCG League para consultas sobre puntos y reportes de posibles errores. La dirección oficial se anunciará en la plataforma. Al escribir, incluye tu nombre de jugador, la tienda, la fecha del torneo y el detalle de la duda.",
+          "Habrá un correo de contacto de Nexus para consultas sobre puntos y reportes de posibles errores. La dirección oficial se anunciará en la plataforma. Al escribir, incluye tu nombre de jugador, la tienda, la fecha del torneo y el detalle de la duda.",
         ],
       },
       {
@@ -114,7 +114,7 @@ const SECTIONS: FaqSection[] = [
     title: "Regiones y subregiones",
     items: [
       {
-        q: "¿Cuáles son las regiones de TCG League?",
+        q: "¿Cuáles son las regiones de Nexus?",
         a: [
           "Monterrey, CDMX, Guadalajara y Región Extendida. Las primeras tres forman el Big Three y cada una se divide en Norte, Sur, Este y Oeste.",
         ],
