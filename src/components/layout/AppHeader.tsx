@@ -15,7 +15,8 @@ const GUEST_LINKS = [
   { to: "/playoffs", label: "Playoffs" },
   { to: "/meta", label: "Meta" },
   { to: "/stores", label: "Tiendas" },
-  { to: "/circuito", label: "Cómo funciona" },
+  // Desde lg: entre md y lg no cabe; ahí se llega por el enlace bajo el título del ranking.
+  { to: "/circuito", label: "Cómo funciona", wideOnly: true },
   { to: "/faq", label: "FAQ" },
 ];
 
@@ -59,7 +60,9 @@ export function AppHeader() {
       >
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
           {/* LEFT — Logo y, sin sesión, las secciones públicas */}
-          <div className="flex items-center gap-6">
+          {/* Nada aquí parte línea: entre md y xl se compactan márgenes y se oculta el
+              nombre (md–lg) para que todo quepa en una fila. */}
+          <div className="flex items-center gap-3 xl:gap-6">
             <Link
               to="/"
               className="flex items-center gap-2 whitespace-nowrap font-display text-lg font-bold tracking-tight"
@@ -68,7 +71,9 @@ export function AppHeader() {
               <span className="inline-flex h-7 w-7 items-center justify-center text-foreground">
                 <Trophy size={16} />
               </span>
-              <span className="hidden sm:inline text-foreground">Trading Card Nexus</span>
+              <span className="hidden text-foreground sm:inline md:hidden lg:inline">
+                Trading Card Nexus
+              </span>
             </Link>
             {!probablyAuthed && (
               <nav aria-label="Secciones" className="hidden items-center gap-1 md:flex">
@@ -79,7 +84,9 @@ export function AppHeader() {
                     activeOptions={{ exact: l.to === "/", includeSearch: false }}
                     activeProps={{ className: "text-primary" }}
                     inactiveProps={{ className: "text-gray-400" }}
-                    className="relative isolate rounded-md px-3 py-1.5 text-sm font-medium transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    className={`relative isolate whitespace-nowrap rounded-md px-2 py-1.5 text-sm font-medium transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary xl:px-3 ${
+                      l.wideOnly ? "hidden lg:block" : ""
+                    }`}
                   >
                     {({ isActive }) => (
                       <>
@@ -113,7 +120,7 @@ export function AppHeader() {
                 {pathname !== "/login" && (
                   <Link
                     to="/login"
-                    className={`hidden min-h-9 items-center rounded-md px-2 text-sm font-medium text-foreground-secondary transition hover:text-foreground sm:inline-flex ${FOCUS_RING}`}
+                    className={`hidden min-h-9 items-center whitespace-nowrap rounded-md px-2 text-sm font-medium text-foreground-secondary transition hover:text-foreground sm:inline-flex ${FOCUS_RING}`}
                   >
                     Iniciar sesión
                   </Link>
@@ -123,7 +130,7 @@ export function AppHeader() {
                   // "Ver el ranking"; ahí este botón va neutro.
                   <Link
                     to="/signup"
-                    className={isAuthPage || pathname === "/circuito" ? BTN_OUTLINE : BTN_PRIMARY}
+                    className={`${isAuthPage || pathname === "/circuito" ? BTN_OUTLINE : BTN_PRIMARY} whitespace-nowrap`}
                   >
                     Crear cuenta
                   </Link>
